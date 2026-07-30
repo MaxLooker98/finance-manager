@@ -1,9 +1,9 @@
 """
-Simple command-line interface for Phase 1: input a gross salary,
-see the take-home pay breakdown.
+Command-line interface for Phase 1: input a gross salary, see the
+take-home pay breakdown.
 
 Run with:
-    python -m finance_manager.cli
+    python -m finance_manager.main
 """
 
 from finance_manager.salary import calculate_take_home_pay
@@ -13,7 +13,7 @@ def format_currency(amount: float) -> str:
     return f"£{amount:,.2f}"
 
 
-def run() -> None:
+def run_take_home_calculator() -> None:
     print("=== UK Take-Home Pay Calculator (2026/27 tax year) ===")
     print("(England / Wales / Northern Ireland rates)\n")
 
@@ -46,4 +46,4 @@ def run() -> None:
 
 
 if __name__ == "__main__":
-    run()
+    run_take_home_calculator()
