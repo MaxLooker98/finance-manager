@@ -5,7 +5,7 @@ A UK personal finance toolkit, built iteratively:
 - **Phase 1 (done):** gross salary → income tax, National Insurance, take-home pay
 - **Phase 2 (done):** pension salary sacrifice — enter a target take-home pay, get the £ sacrifice needed
 - **Phase 3 (done):** pension growth projections at a chosen interest rate, comparable across different contribution levels
-- **Phase 4:** turn this into a real website (API backend + graphical frontend)
+- **Phase 4 (in progress):** a real website — FastAPI backend + React frontend, built one panel at a time
 
 Rates used: England / Wales / Northern Ireland, 2026/27 tax year.
 
@@ -24,6 +24,12 @@ finance-manager/
 │   ├── pension_cli.py         # pension sacrifice planner (CLI)
 │   ├── pension_growth_cli.py  # pension growth projector (CLI)
 │   └── main.py                 # menu that ties all tools together — RUN THIS ONE
+├── backend/                # FastAPI web API (Phase 4) — wraps finance_manager, no new logic
+│   ├── app.py
+│   └── requirements.txt
+├── frontend/                # React web UI (Phase 4)
+│   ├── package.json
+│   └── src/
 ├── tests/                  # pytest tests, one file per module
 ├── .github/workflows/      # CI: runs tests automatically on every push
 ├── pyproject.toml          # package metadata / config
@@ -80,6 +86,69 @@ calculation functions only return plain data — dataclasses that convert
 straight to dict/JSON via `projection_to_dicts()`. That's intentional: when
 Phase 4 moves to a website, the backend can serve that exact same JSON to a
 JS charting library, and none of the calculation logic needs to change.
+
+## Running the website (Phase 4)
+
+The website has two halves that run as **two separate processes, in two
+separate terminal windows, at the same time**: the Python backend (the
+"engine") and the React frontend (what you see in the browser). Neither one
+does anything useful without the other running too.
+
+### One-time setup
+
+**Backend** (from the repo root, with your existing `.venv` activated):
+```bash
+pip install -r backend/requirements.txt
+```
+
+**Frontend** (Node.js needs to be installed on your machine first — check
+with `node --version`; if that fails, install Node from
+[nodejs.org](https://nodejs.org)):
+```bash
+cd frontend
+npm install
+cd ..
+```
+`npm install` reads `frontend/package.json` and downloads React, Vite, etc.
+into a `frontend/node_modules` folder — this can take a minute or two, and
+you'll see a lot of output. That's normal.
+
+### Every time you want to run it
+
+**Terminal window 1 — start the backend:**
+```bash
+uvicorn backend.app:app --reload --port 8000
+```
+You should see a line like `Uvicorn running on http://127.0.0.1:8000`. Leave
+this running. You can check it's working by opening
+**http://localhost:8000/docs** in your browser — FastAPI auto-generates an
+interactive page listing every endpoint, where you can try them out directly
+without the frontend at all.
+
+**Terminal window 2 — start the frontend:**
+```bash
+cd frontend
+npm run dev
+```
+You should see a line like `Local: http://localhost:5173/`. Open that URL in
+your browser — that's the actual website. Type a salary into the calculator
+and click Calculate: the number that comes back has travelled from your
+browser → the React app → the FastAPI backend → your `finance_manager`
+Python code → and all the way back.
+
+**If the calculator shows an error instead of a result:** almost always it
+means the backend (terminal window 1) isn't running, isn't on port 8000, or
+you haven't run `pip install -r backend/requirements.txt` yet. Check that
+terminal for errors first.
+
+### What's built so far, and what's next
+
+Only the **take-home pay calculator** is wired up in the browser right now —
+deliberately, so we could prove the whole chain (browser → backend → your
+Python logic → back to browser) works before building more on top of it. The
+pension sacrifice planner and growth projector come next, added as new
+components in `frontend/src/components/`, following exactly the same pattern
+as `TakeHomeCalculator.jsx` — new component, new branch, PR, merge.
 
 ## Getting this onto GitHub (beginner walkthrough)
 
