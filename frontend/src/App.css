@@ -1,0 +1,90 @@
+.app {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 4rem;
+}
+
+header h1 {
+  margin-bottom: 0.25rem;
+}
+
+header p {
+  color: #555;
+  margin-top: 0;
+}
+
+.card {
+  background: white;
+  border-radius: 12px;
+  padding: 1.5rem;
+  margin-top: 1.5rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.card h2 {
+  margin-top: 0;
+  font-size: 1.15rem;
+}
+
+.card form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 320px;
+}
+
+.card label {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.card input {
+  padding: 0.5rem 0.6rem;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font-size: 1rem;
+}
+
+.card button {
+  margin-top: 0.5rem;
+  padding: 0.55rem 1rem;
+  border: none;
+  border-radius: 6px;
+  background-color: #2f6f4f;
+  color: white;
+  font-size: 0.95rem;
+  cursor: pointer;
+  width: fit-content;
+}
+
+.card button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.error {
+  color: #b3261e;
+  font-size: 0.9rem;
+}
+
+.results-table {
+  margin-top: 1.25rem;
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.results-table td {
+  padding: 0.4rem 0.2rem;
+  border-bottom: 1px solid #eee;
+}
+
+.results-table td:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.results-table tr.highlight td {
+  font-weight: 700;
+  border-top: 2px solid #2f6f4f;
+  border-bottom: none;
+}

@@ -17,3 +17,8 @@ env/
 # Build artifacts
 build/
 dist/
+
+# Frontend (Node/Vite)
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
