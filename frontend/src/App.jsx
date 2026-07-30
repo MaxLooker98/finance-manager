@@ -1,4 +1,5 @@
 import TakeHomeCalculator from './components/TakeHomeCalculator.jsx'
+import PensionSacrifice from './components/PensionSacrifice.jsx'
 import './App.css'
 
 export default function App() {
@@ -11,8 +12,8 @@ export default function App() {
 
       <main>
         <TakeHomeCalculator />
-        {/* Pension sacrifice planner and growth projector panels will be
-            added here in the same way, one at a time. */}
+        <PensionSacrifice />
+        {/* Growth projector panel will be added here in the same way. */}
       </main>
     </div>
   )
