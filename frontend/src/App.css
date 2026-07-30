@@ -88,3 +88,22 @@ header p {
   border-top: 2px solid #2f6f4f;
   border-bottom: none;
 }
+
+.comparison-table th {
+  text-align: left;
+  font-size: 0.8rem;
+  color: #666;
+  font-weight: 600;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid #ddd;
+}
+
+.comparison-table th:not(:first-child),
+.comparison-table td:not(:first-child) {
+  text-align: right;
+}
+
+.summary-line {
+  margin-top: 1.25rem;
+  line-height: 1.5;
+}
