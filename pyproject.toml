@@ -1,8 +1,5 @@
-[tool.pytest.ini_options]
-pythonpath = ["src"]
-
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -11,6 +8,7 @@ version = "0.1.0"
 description = "A UK personal finance toolkit: tax, NI, pensions, and projections."
 readme = "README.md"
 requires-python = ">=3.10"
+dependencies = []
 
 [tool.setuptools.packages.find]
 where = ["src"]
