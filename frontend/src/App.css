@@ -107,3 +107,7 @@ header p {
   margin-top: 1.25rem;
   line-height: 1.5;
 }
+
+.chart-wrapper {
+  margin-top: 1.5rem;
+}
