@@ -4,23 +4,39 @@ from finance_manager.pension import (
     compare_with_sacrifice,
     solve_sacrifice_for_target_take_home,
 )
-from finance_manager.salary import calculate_take_home_pay
+from finance_manager.salary import calculate_take_home_pay_with_pension
+from finance_manager.auto_enrolment import calculate_auto_enrolment
 
 
-def test_compare_with_zero_sacrifice_matches_plain_take_home():
-    comparison = compare_with_sacrifice(50_000, 0)
-    plain = calculate_take_home_pay(50_000)
-    assert comparison.after.take_home_pay == pytest.approx(plain.take_home_pay)
-    assert comparison.tax_saved == 0
-    assert comparison.ni_saved == 0
+def test_before_reflects_standard_auto_enrolment_baseline():
+    comparison = compare_with_sacrifice(60_000, 8_000)
+    baseline = calculate_take_home_pay_with_pension(60_000)
+    assert comparison.before.take_home_pay == pytest.approx(baseline.take_home_pay)
+    assert comparison.before.employee_pension_contribution == pytest.approx(
+        baseline.employee_pension_contribution
+    )
 
 
-def test_compare_with_sacrifice_reduces_take_home_and_saves_tax():
+def test_employer_contribution_unchanged_by_sacrifice():
+    small_sacrifice = compare_with_sacrifice(60_000, 1_000)
+    large_sacrifice = compare_with_sacrifice(60_000, 15_000)
+    expected_employer = calculate_auto_enrolment(60_000).employer_contribution
+
+    assert small_sacrifice.employer_pension_contribution == pytest.approx(expected_employer)
+    assert large_sacrifice.employer_pension_contribution == pytest.approx(expected_employer)
+
+
+def test_sacrifice_above_statutory_minimum_increases_total_pension_contribution():
+    comparison = compare_with_sacrifice(60_000, 8_000)
+    # employee is sacrificing more than their statutory 5% would have been
+    assert comparison.sacrifice_amount > comparison.before.employee_pension_contribution
+    assert comparison.after_total_pension_contribution > comparison.before_total_pension_contribution
+
+
+def test_compare_with_sacrifice_reduces_take_home():
     comparison = compare_with_sacrifice(60_000, 10_000)
     assert comparison.reduced_gross_income == 50_000
     assert comparison.after.take_home_pay < comparison.before.take_home_pay
-    assert comparison.tax_saved > 0
-    assert comparison.ni_saved > 0
 
 
 def test_sacrifice_above_gross_income_raises():
@@ -30,21 +46,46 @@ def test_sacrifice_above_gross_income_raises():
 
 def test_solver_finds_sacrifice_that_hits_target():
     gross_income = 60_000
-    current_take_home = calculate_take_home_pay(gross_income).take_home_pay
-    target = current_take_home - 5_000  # want £5,000 less take-home than today
+    baseline_take_home = calculate_take_home_pay_with_pension(gross_income).take_home_pay
+    target = baseline_take_home - 5_000  # want £5,000 less take-home than the AE baseline
 
     sacrifice = solve_sacrifice_for_target_take_home(gross_income, target)
+    from finance_manager.salary import calculate_take_home_pay
     achieved = calculate_take_home_pay(gross_income - sacrifice).take_home_pay
 
     assert achieved == pytest.approx(target, abs=0.5)
 
 
-def test_solver_rejects_unachievable_target_too_high():
-    gross_income = 40_000
-    current_take_home = calculate_take_home_pay(gross_income).take_home_pay
+def test_solver_ceiling_is_pension_free_opt_out_figure():
+    from finance_manager.salary import calculate_take_home_pay
 
+    gross_income = 40_000
+    opted_out_take_home = calculate_take_home_pay(gross_income).take_home_pay
+    baseline_take_home = calculate_take_home_pay_with_pension(gross_income).take_home_pay
+
+    # opting out (sacrifice=0) gives MORE take-home than the standard
+    # auto-enrolment baseline, since no pension money leaves your pay at all
+    assert opted_out_take_home > baseline_take_home
+
+    # a target just above the opt-out figure should be rejected...
     with pytest.raises(ValueError):
-        solve_sacrifice_for_target_take_home(gross_income, current_take_home + 1_000)
+        solve_sacrifice_for_target_take_home(gross_income, opted_out_take_home + 100)
+
+    # ...but the opt-out figure itself should be achievable at sacrifice ≈ 0
+    sacrifice = solve_sacrifice_for_target_take_home(gross_income, opted_out_take_home)
+    assert sacrifice == pytest.approx(0.0, abs=0.5)
+
+    # For the SAME take-home cost, salary sacrifice actually requires
+    # sacrificing a LARGER gross £ amount than the statutory 5% net-pay
+    # contribution — because sacrifice gets relief on both tax AND NI
+    # (roughly 28% combined), while net-pay only gets tax relief (20%).
+    # Each pound of sacrifice "costs" you less take-home, so more raw
+    # pounds land in your pension for the same hit to your pocket —
+    # which is exactly why sacrifice is considered more efficient.
+    from finance_manager.auto_enrolment import calculate_auto_enrolment
+    ae = calculate_auto_enrolment(gross_income)
+    sacrifice_to_match_baseline = solve_sacrifice_for_target_take_home(gross_income, baseline_take_home)
+    assert sacrifice_to_match_baseline > ae.employee_contribution
 
 
 def test_solver_rejects_negative_target():

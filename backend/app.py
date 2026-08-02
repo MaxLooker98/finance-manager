@@ -20,12 +20,13 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from finance_manager.salary import calculate_take_home_pay
+from finance_manager.salary import calculate_take_home_pay_with_pension
 from finance_manager.pension import (
     compare_with_sacrifice,
     solve_sacrifice_for_target_take_home,
 )
 from finance_manager.pension_growth import compare_growth_scenarios, projection_to_dicts
+from finance_manager.auto_enrolment import calculate_auto_enrolment
 
 app = FastAPI(title="Finance Manager API")
 
@@ -46,6 +47,9 @@ def health() -> dict:
 
 
 # --- Take-home pay ----------------------------------------------------------
+# Includes the statutory auto-enrolment pension by default (5% employee +
+# 3% employer on qualifying earnings) — the realistic outcome for almost
+# every UK employee, whether or not they've set up salary sacrifice.
 
 class TakeHomeRequest(BaseModel):
     gross_income: float
@@ -55,6 +59,9 @@ class TakeHomeResponse(BaseModel):
     gross_income: float
     income_tax: float
     national_insurance: float
+    employee_pension_contribution: float
+    employer_pension_contribution: float
+    total_pension_contribution: float
     take_home_pay: float
     effective_tax_rate: float
 
@@ -64,17 +71,23 @@ def take_home(payload: TakeHomeRequest) -> TakeHomeResponse:
     if payload.gross_income < 0:
         raise HTTPException(status_code=400, detail="gross_income cannot be negative")
 
-    result = calculate_take_home_pay(payload.gross_income)
+    result = calculate_take_home_pay_with_pension(payload.gross_income)
     return TakeHomeResponse(
         gross_income=result.gross_income,
         income_tax=result.income_tax,
         national_insurance=result.national_insurance,
+        employee_pension_contribution=result.employee_pension_contribution,
+        employer_pension_contribution=result.employer_pension_contribution,
+        total_pension_contribution=result.total_pension_contribution,
         take_home_pay=result.take_home_pay,
         effective_tax_rate=result.effective_tax_rate,
     )
 
 
 # --- Pension salary sacrifice ------------------------------------------------
+# "Before" reflects the standard auto-enrolment baseline (your 5% + employer's
+# 3%). Sacrifice REPLACES your 5% with whatever you choose to sacrifice —
+# employer's 3% carries over unchanged.
 
 class SacrificeRequest(BaseModel):
     gross_income: float
@@ -90,6 +103,10 @@ class SacrificeResponse(BaseModel):
     after_national_insurance: float
     before_take_home: float
     after_take_home: float
+    before_employee_pension_contribution: float
+    employer_pension_contribution: float
+    before_total_pension_contribution: float
+    after_total_pension_contribution: float
     tax_saved: float
     ni_saved: float
 
@@ -114,18 +131,29 @@ def pension_sacrifice(payload: SacrificeRequest) -> SacrificeResponse:
         after_national_insurance=comparison.after.national_insurance,
         before_take_home=comparison.before.take_home_pay,
         after_take_home=comparison.after.take_home_pay,
+        before_employee_pension_contribution=comparison.before.employee_pension_contribution,
+        employer_pension_contribution=comparison.employer_pension_contribution,
+        before_total_pension_contribution=comparison.before_total_pension_contribution,
+        after_total_pension_contribution=comparison.after_total_pension_contribution,
         tax_saved=comparison.tax_saved,
         ni_saved=comparison.ni_saved,
     )
 
 
 # --- Pension growth projections ----------------------------------------------
+# For a "non_sacrificed" plan, the statutory 8% baseline (5% employee + 3%
+# employer, based on gross_income) is automatically added to every
+# contribution amount. For a "sacrificed" plan, contributions are used
+# exactly as given — you're expected to already be entering the full
+# amount you want modelled.
 
 class GrowthRequest(BaseModel):
     starting_balance: float
     contributions: Dict[str, float]   # e.g. {"£5,000/yr": 5000}
     growth_rate_pct: float            # e.g. 5 for 5%
     years: int
+    plan_type: str = "sacrificed"     # "sacrificed" or "non_sacrificed"
+    gross_income: float | None = None  # required if plan_type == "non_sacrificed"
 
 
 @app.post("/api/pension-growth")
@@ -133,9 +161,20 @@ def pension_growth(payload: GrowthRequest) -> Dict[str, list]:
     if payload.years < 0:
         raise HTTPException(status_code=400, detail="years cannot be negative")
 
+    contributions = dict(payload.contributions)
+
+    if payload.plan_type == "non_sacrificed":
+        if payload.gross_income is None:
+            raise HTTPException(
+                status_code=400,
+                detail="gross_income is required when plan_type is 'non_sacrificed'",
+            )
+        baseline = calculate_auto_enrolment(payload.gross_income).total_contribution
+        contributions = {label: amount + baseline for label, amount in contributions.items()}
+
     scenarios = compare_growth_scenarios(
         starting_balance=payload.starting_balance,
-        contributions=payload.contributions,
+        contributions=contributions,
         annual_growth_rate=payload.growth_rate_pct / 100,
         years=payload.years,
     )

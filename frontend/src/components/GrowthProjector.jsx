@@ -64,6 +64,8 @@ export default function GrowthProjector() {
   const [contributionsInput, setContributionsInput] = useState('')
   const [growthRatePct, setGrowthRatePct] = useState('')
   const [years, setYears] = useState('')
+  const [planType, setPlanType] = useState('sacrificed') // 'sacrificed' | 'non_sacrificed'
+  const [grossIncome, setGrossIncome] = useState('')
   const [scenarios, setScenarios] = useState(null)
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -91,9 +93,22 @@ export default function GrowthProjector() {
       return
     }
 
+    const parsedGrossIncome = parseFloat(grossIncome)
+    if (planType === 'non_sacrificed' && (Number.isNaN(parsedGrossIncome) || parsedGrossIncome < 0)) {
+      setError('Enter your gross salary so we can work out the statutory baseline.')
+      return
+    }
+
     setLoading(true)
     try {
-      const data = await getPensionGrowth(parsedBalance, contributions, parsedRate, parsedYears)
+      const data = await getPensionGrowth(
+        parsedBalance,
+        contributions,
+        parsedRate,
+        parsedYears,
+        planType,
+        planType === 'non_sacrificed' ? parsedGrossIncome : undefined,
+      )
       setScenarios(data)
     } catch (err) {
       setError(err.message)
@@ -108,6 +123,9 @@ export default function GrowthProjector() {
   return (
     <section className="card">
       <h2>Pension Growth Projector</h2>
+      <p className="card-subtitle">
+        Non-Sacrificed plans get the statutory 8% baseline added automatically; Sacrificed plans use your numbers as entered.
+      </p>
       <form onSubmit={handleSubmit}>
         <label htmlFor="starting-balance">Current pension balance (£, 0 if none)</label>
         <input
@@ -120,7 +138,36 @@ export default function GrowthProjector() {
           placeholder="e.g. 20000"
         />
 
-        <label htmlFor="contributions">Annual contribution(s) to compare (£, comma-separated)</label>
+        <label htmlFor="plan-type">Plan type</label>
+        <select
+          id="plan-type"
+          value={planType}
+          onChange={(e) => setPlanType(e.target.value)}
+        >
+          <option value="sacrificed">Sacrificed — contributions typed below are the full total</option>
+          <option value="non_sacrificed">Non-Sacrificed — auto-add the statutory 8% baseline</option>
+        </select>
+
+        {planType === 'non_sacrificed' && (
+          <>
+            <label htmlFor="growth-gross-income">Gross annual salary (for the statutory baseline)</label>
+            <input
+              id="growth-gross-income"
+              type="number"
+              min="0"
+              step="100"
+              value={grossIncome}
+              onChange={(e) => setGrossIncome(e.target.value)}
+              placeholder="e.g. 45000"
+            />
+          </>
+        )}
+
+        <label htmlFor="contributions">
+          {planType === 'non_sacrificed'
+            ? 'Extra voluntary contribution(s) on top of the baseline (£, comma-separated, 0 for baseline only)'
+            : 'Annual contribution(s) to compare (£, comma-separated)'}
+        </label>
         <input
           id="contributions"
           type="text"

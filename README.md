@@ -5,7 +5,8 @@ A UK personal finance toolkit, built iteratively:
 - **Phase 1 (done):** gross salary → income tax, National Insurance, take-home pay
 - **Phase 2 (done):** pension salary sacrifice — enter a target take-home pay, get the £ sacrifice needed
 - **Phase 3 (done):** pension growth projections at a chosen interest rate, comparable across different contribution levels
-- **Phase 4 (in progress):** a real website — FastAPI backend + React frontend, built one panel at a time
+- **Phase 4 (done):** a real website — FastAPI backend + React frontend, all three tools working end-to-end in the browser
+- **Auto-enrolment (done):** the statutory workplace pension minimum (5% you, 3% employer, on qualifying earnings £6,240–£50,270) is built into both the standard calculator and the sacrifice planner — see below
 
 Rates used: England / Wales / Northern Ireland, 2026/27 tax year.
 
@@ -68,17 +69,44 @@ It works backwards to tell you the £ pension sacrifice needed, and prints a
 before/after table of tax, NI, and take-home pay so you can see exactly what
 you're trading off.
 
+## Auto-enrolment: the statutory workplace pension minimum
+
+By UK law, employees earning above £10,000/year are automatically enrolled
+into a workplace pension. The minimum contribution is **8% of "qualifying
+earnings"** — not your whole salary, only the slice between £6,240 and
+£50,270 — split **5% from you, 3% from your employer**. This is implemented
+in `auto_enrolment.py` and built into two places:
+
+- **Take-home pay calculator:** now shows this as the realistic default.
+  Your 5% comes out of your pay *before* tax is calculated (reducing your
+  tax bill) but doesn't affect National Insurance. Your employer's 3% is
+  separate — it doesn't reduce your pay at all.
+- **Pension sacrifice planner:** the "Before" column is this same statutory
+  baseline. Choosing to sacrifice **replaces** your 5% (sacrifice becomes
+  the whole of your side of the contribution, saving NI as well as tax),
+  while your employer's 3% carries over unchanged either way.
+
+One thing worth understanding, not just accepting: for the *same* hit to
+your take-home pay, salary sacrifice moves more money into your pension
+than the standard 5% would, because sacrifice gets relief on both tax and
+NI (~28% combined) versus tax only (~20%) for the standard contribution.
+
 ## Using the pension growth projector (Phase 3)
 
 Run `python -m finance_manager.main`, choose option **3**, then enter:
 1. Your current pension balance (£0 if you don't have one yet)
-2. One or more annual contribution amounts to compare, comma-separated (e.g. `3000, 6000, 9000`)
-3. An assumed annual growth rate as a %, e.g. `5` — this stays fixed for every year of the projection
-4. How many years to project forward
+2. Whether these contributions are for a **Non-Sacrificed** plan (the
+   statutory 8% baseline is added automatically — you'll be asked for your
+   salary to work it out) or a **Sacrificed** plan (your numbers are used
+   exactly as typed, since sacrifice already includes everything)
+3. One or more annual contribution amounts to compare, comma-separated (e.g. `3000, 6000, 9000`)
+4. An assumed annual growth rate as a %, e.g. `5` — this stays fixed for every year of the projection
+5. How many years to project forward
 
 You'll get a final-balance summary for each scenario, the option to see a full
 year-by-year table for any one scenario, and the option to save a comparison
-chart as a PNG.
+chart as a PNG. The website's growth projector has the same Non-Sacrificed /
+Sacrificed toggle.
 
 **Design note:** the maths (`pension_growth.py`) is kept completely separate
 from how it's displayed (`charts.py`, `pension_growth_cli.py`). The
@@ -143,12 +171,13 @@ terminal for errors first.
 
 ### What's built so far, and what's next
 
-Only the **take-home pay calculator** is wired up in the browser right now —
-deliberately, so we could prove the whole chain (browser → backend → your
-Python logic → back to browser) works before building more on top of it. The
-pension sacrifice planner and growth projector come next, added as new
-components in `frontend/src/components/`, following exactly the same pattern
-as `TakeHomeCalculator.jsx` — new component, new branch, PR, merge.
+All three tools are now wired up in the browser: the take-home pay calculator,
+the pension sacrifice planner, and the growth projector (with a Recharts
+comparison chart). Each was added the same way — a new component in
+`frontend/src/components/`, calling an endpoint that already existed and was
+already tested on the backend. That pattern is the template for any future
+feature: new calculation module + tests → new endpoint → new component → new
+branch → PR → merge.
 
 ## Getting this onto GitHub (beginner walkthrough)
 

@@ -8,6 +8,7 @@ Run with:
 
 from finance_manager.pension_growth import compare_growth_scenarios
 from finance_manager.charts import plot_growth_comparison
+from finance_manager.auto_enrolment import calculate_auto_enrolment
 
 
 def format_currency(amount: float) -> str:
@@ -50,7 +51,31 @@ def run_growth_projector() -> None:
     print("=== Pension Growth Projector ===\n")
 
     starting_balance = _read_float("Enter your current pension balance, £ (0 if none): ")
+
+    print("\nAre these contributions for a Non-Sacrificed plan (auto-enrolment,")
+    print("we'll add the statutory 8% baseline on top for you) or a Sacrificed")
+    print("plan (you're entering the exact total sacrifice amount yourself)?")
+    plan_type = input("Non-Sacrificed or Sacrificed? (n/s): ").strip().lower()
+    is_non_sacrificed = plan_type.startswith("n")
+
     contributions = _read_contributions()
+
+    baseline_note = None
+    if is_non_sacrificed:
+        salary = _read_float(
+            "\nEnter your gross annual salary, to work out the statutory baseline: "
+        )
+        auto_enrolment = calculate_auto_enrolment(salary)
+        baseline_note = (
+            f"Statutory baseline added to every scenario: "
+            f"{format_currency(auto_enrolment.total_contribution)}/yr "
+            f"(your 5% + employer's 3% on qualifying earnings)"
+        )
+        contributions = {
+            label: amount + auto_enrolment.total_contribution
+            for label, amount in contributions.items()
+        }
+
     growth_rate_pct = _read_float("Enter an assumed annual growth rate, % (e.g. 5): ")
     years = _read_int("Project forward how many years?: ")
 
@@ -65,6 +90,8 @@ def run_growth_projector() -> None:
 
     print()
     print(f"Starting balance: {format_currency(starting_balance)}")
+    if baseline_note:
+        print(baseline_note)
     print(f"Growth rate:      {growth_rate_pct:.1f}% per year (fixed)")
     print(f"Time horizon:     {years} years\n")
 
