@@ -24,6 +24,12 @@ def test_take_home_endpoint():
     assert data["gross_income"] == 45000
     assert data["take_home_pay"] < 45000
     assert data["income_tax"] > 0
+    # auto-enrolment pension fields should now be present
+    assert data["employee_pension_contribution"] > 0
+    assert data["employer_pension_contribution"] > 0
+    assert data["total_pension_contribution"] == pytest.approx(
+        data["employee_pension_contribution"] + data["employer_pension_contribution"]
+    )
 
 
 def test_take_home_rejects_negative_income():
@@ -40,6 +46,11 @@ def test_pension_sacrifice_endpoint():
     data = response.json()
     assert data["sacrifice_amount"] > 0
     assert data["after_take_home"] == pytest.approx(40000, abs=1)
+    # employer contribution should be identical before and after
+    assert data["employer_pension_contribution"] > 0
+    assert data["after_total_pension_contribution"] == pytest.approx(
+        data["sacrifice_amount"] + data["employer_pension_contribution"]
+    )
 
 
 def test_pension_sacrifice_rejects_unachievable_target():
@@ -65,3 +76,46 @@ def test_pension_growth_endpoint():
     assert set(data.keys()) == {"low", "high"}
     assert len(data["low"]) == 10
     assert data["high"][-1]["end_balance"] > data["low"][-1]["end_balance"]
+
+
+def test_pension_growth_non_sacrificed_adds_statutory_baseline():
+    # same contributions, but non_sacrificed mode should add the baseline,
+    # so the resulting balances should be strictly larger
+    sacrificed = client.post(
+        "/api/pension-growth",
+        json={
+            "starting_balance": 0,
+            "contributions": {"scenario": 2000},
+            "growth_rate_pct": 5,
+            "years": 10,
+            "plan_type": "sacrificed",
+        },
+    ).json()
+
+    non_sacrificed = client.post(
+        "/api/pension-growth",
+        json={
+            "starting_balance": 0,
+            "contributions": {"scenario": 2000},
+            "growth_rate_pct": 5,
+            "years": 10,
+            "plan_type": "non_sacrificed",
+            "gross_income": 40000,
+        },
+    ).json()
+
+    assert non_sacrificed["scenario"][-1]["end_balance"] > sacrificed["scenario"][-1]["end_balance"]
+
+
+def test_pension_growth_non_sacrificed_requires_gross_income():
+    response = client.post(
+        "/api/pension-growth",
+        json={
+            "starting_balance": 0,
+            "contributions": {"scenario": 2000},
+            "growth_rate_pct": 5,
+            "years": 10,
+            "plan_type": "non_sacrificed",
+        },
+    )
+    assert response.status_code == 400

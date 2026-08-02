@@ -31,11 +31,13 @@ export function getPensionSacrifice(grossIncome, targetTakeHome) {
   })
 }
 
-export function getPensionGrowth(startingBalance, contributions, growthRatePct, years) {
+export function getPensionGrowth(startingBalance, contributions, growthRatePct, years, planType, grossIncome) {
   return postJSON('/api/pension-growth', {
     starting_balance: startingBalance,
     contributions: contributions,
     growth_rate_pct: growthRatePct,
     years: years,
+    plan_type: planType,       // 'sacrificed' or 'non_sacrificed'
+    gross_income: grossIncome, // only required when planType is 'non_sacrificed'
   })
 }

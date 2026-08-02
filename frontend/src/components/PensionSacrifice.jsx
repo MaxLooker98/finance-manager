@@ -43,6 +43,9 @@ export default function PensionSacrifice() {
   return (
     <section className="card">
       <h2>Pension Salary Sacrifice Planner</h2>
+      <p className="card-subtitle">
+        "Before" = standard auto-enrolment (your 5% + employer's 3%). Sacrifice replaces your 5%; employer's 3% stays the same.
+      </p>
       <form onSubmit={handleSubmit}>
         <label htmlFor="sacrifice-gross-income">Current gross annual salary (£)</label>
         <input
@@ -119,9 +122,32 @@ export default function PensionSacrifice() {
                 <td>NI saved by sacrificing</td>
                 <td>{formatCurrency(result.ni_saved)}</td>
               </tr>
+            </tbody>
+          </table>
+
+          <table className="results-table comparison-table">
+            <thead>
               <tr>
-                <td>Going into your pension</td>
+                <th>Pension contribution</th>
+                <th>Before</th>
+                <th>After</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Your contribution</td>
+                <td>{formatCurrency(result.before_employee_pension_contribution)}</td>
                 <td>{formatCurrency(result.sacrifice_amount)}</td>
+              </tr>
+              <tr>
+                <td>Employer contribution</td>
+                <td>{formatCurrency(result.employer_pension_contribution)}</td>
+                <td>{formatCurrency(result.employer_pension_contribution)}</td>
+              </tr>
+              <tr className="highlight">
+                <td>Total into pension</td>
+                <td>{formatCurrency(result.before_total_pension_contribution)}</td>
+                <td>{formatCurrency(result.after_total_pension_contribution)}</td>
               </tr>
             </tbody>
           </table>

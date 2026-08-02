@@ -5,6 +5,11 @@ You enter your current gross salary and a target take-home pay; this
 works out the £ sacrifice amount needed, and compares before/after
 tax, NI, and take-home pay.
 
+"Before" here means the realistic UK default: standard auto-enrolment
+(5% from you, 3% from your employer). Salary sacrifice REPLACES your
+5% with whatever you choose to sacrifice instead — your employer's 3%
+stays the same either way.
+
 Run with:
     python -m finance_manager.main
 """
@@ -29,7 +34,8 @@ def _read_float(prompt: str) -> float:
 
 
 def run_pension_planner() -> None:
-    print("=== Pension Salary Sacrifice Planner ===\n")
+    print("=== Pension Salary Sacrifice Planner ===")
+    print("('Before' = standard auto-enrolment: your 5% + employer's 3%)\n")
 
     gross_income = _read_float("Enter your current gross annual salary: ")
     target_take_home = _read_float("Enter your desired (target) take-home pay: ")
@@ -56,10 +62,17 @@ def run_pension_planner() -> None:
     print(f"{'Take-home pay':25}{format_currency(comparison.before.take_home_pay):>15}"
           f"{format_currency(comparison.after.take_home_pay):>15}")
     print()
+    print(f"{'':25}{'Before':>15}{'After':>15}")
+    print(f"{'Your contribution':25}{format_currency(comparison.before.employee_pension_contribution):>15}"
+          f"{format_currency(sacrifice):>15}")
+    print(f"{'Employer contribution':25}{format_currency(comparison.employer_pension_contribution):>15}"
+          f"{format_currency(comparison.employer_pension_contribution):>15}")
+    print(f"{'Total into pension':25}{format_currency(comparison.before_total_pension_contribution):>15}"
+          f"{format_currency(comparison.after_total_pension_contribution):>15}")
+    print()
     print(f"Tax saved by sacrificing:   {format_currency(comparison.tax_saved)}")
     print(f"NI saved by sacrificing:    {format_currency(comparison.ni_saved)}")
     print(f"Take-home reduced by:       {format_currency(comparison.take_home_reduction)}")
-    print(f"Going into your pension:    {format_currency(sacrifice)}")
     print()
 
 

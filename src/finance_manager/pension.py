@@ -9,29 +9,33 @@ contributing from your take-home pay.
 
 This module answers: "I want my take-home pay to be £X — how much
 do I need to sacrifice to get there?"
+
+Auto-enrolment interaction (see auto_enrolment.py): the "before"
+scenario in every comparison here is the realistic UK default — you're
+auto-enrolled, contributing the statutory 5%/3% split. Choosing a
+sacrifice amount REPLACES your 5% employee contribution (it becomes
+the whole of your side of the deal), while your employer's 3% stays
+exactly the same regardless of what you sacrifice.
 """
 
 from dataclasses import dataclass
 
-from finance_manager.salary import calculate_take_home_pay, TakeHomeResult
-
-
-@dataclass
-class SacrificeResult:
-    original_gross_income: float
-    sacrifice_amount: float
-
-    @property
-    def reduced_gross_income(self) -> float:
-        return self.original_gross_income - self.sacrifice_amount
+from finance_manager.salary import (
+    calculate_take_home_pay,
+    calculate_take_home_pay_with_pension,
+    TakeHomeResult,
+    TakeHomeWithPensionResult,
+)
+from finance_manager.auto_enrolment import calculate_auto_enrolment
 
 
 @dataclass
 class SacrificeComparison:
     original_gross_income: float
     sacrifice_amount: float
-    before: TakeHomeResult   # no sacrifice
-    after: TakeHomeResult    # with sacrifice, on the reduced gross income
+    before: TakeHomeWithPensionResult  # realistic baseline: standard auto-enrolment, no sacrifice
+    after: TakeHomeResult              # with sacrifice, on the reduced gross income
+    employer_pension_contribution: float  # 3% of qualifying earnings — same in both scenarios
 
     @property
     def reduced_gross_income(self) -> float:
@@ -49,22 +53,40 @@ class SacrificeComparison:
     def take_home_reduction(self) -> float:
         return self.before.take_home_pay - self.after.take_home_pay
 
+    @property
+    def before_total_pension_contribution(self) -> float:
+        """Statutory baseline: your 5% + employer's 3%."""
+        return self.before.total_pension_contribution
+
+    @property
+    def after_total_pension_contribution(self) -> float:
+        """Your sacrifice (replacing the 5%) + employer's unchanged 3%."""
+        return self.sacrifice_amount + self.employer_pension_contribution
+
 
 def compare_with_sacrifice(gross_income: float, sacrifice_amount: float) -> SacrificeComparison:
-    """Compare take-home pay with and without a given sacrifice amount."""
+    """Compare take-home pay with and without a given sacrifice amount.
+
+    "Before" reflects the realistic default (standard auto-enrolment).
+    "After" reflects sacrificing instead — which replaces your 5%
+    employee contribution, while the employer's 3% is carried over
+    unchanged.
+    """
     if sacrifice_amount < 0:
         raise ValueError("sacrifice_amount cannot be negative")
     if sacrifice_amount > gross_income:
         raise ValueError("sacrifice_amount cannot exceed gross_income")
 
-    before = calculate_take_home_pay(gross_income)
+    before = calculate_take_home_pay_with_pension(gross_income)
     after = calculate_take_home_pay(gross_income - sacrifice_amount)
+    employer_pension_contribution = calculate_auto_enrolment(gross_income).employer_contribution
 
     return SacrificeComparison(
         original_gross_income=gross_income,
         sacrifice_amount=sacrifice_amount,
         before=before,
         after=after,
+        employer_pension_contribution=employer_pension_contribution,
     )
 
 
@@ -79,16 +101,21 @@ def solve_sacrifice_for_target_take_home(
     increases, so this uses binary search between £0 and the full
     gross income.
 
-    Raises ValueError if the target isn't achievable (i.e. it's
-    higher than today's take-home pay with no sacrifice, or below
-    £0).
+    The achievable ceiling is your take-home if you sacrificed £0 — which,
+    within this mechanism, means opting out of the pension entirely. That's
+    genuinely the highest take-home reachable this way, even though it's
+    higher than the standard auto-enrolment baseline (which has your 5%
+    coming out automatically).
+
+    Raises ValueError if the target isn't achievable (i.e. it's higher
+    than that ceiling, or below £0).
     """
     max_take_home = calculate_take_home_pay(gross_income).take_home_pay
 
     if target_take_home > max_take_home:
         raise ValueError(
             f"Target take-home (£{target_take_home:,.2f}) is higher than your "
-            f"current take-home with no sacrifice (£{max_take_home:,.2f})."
+            f"take-home if you opted out of the pension entirely (£{max_take_home:,.2f})."
         )
     if target_take_home < 0:
         raise ValueError("target_take_home cannot be negative")
