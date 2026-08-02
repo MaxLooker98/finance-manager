@@ -105,8 +105,15 @@ Run `python -m finance_manager.main`, choose option **3**, then enter:
 
 You'll get a final-balance summary for each scenario, the option to see a full
 year-by-year table for any one scenario, and the option to save a comparison
-chart as a PNG. The website's growth projector has the same Non-Sacrificed /
-Sacrificed toggle.
+chart as a PNG.
+
+**On the website**, the growth projector works a bit differently: instead of
+entering several contribution amounts to compare at once, you configure and
+**Add Plan** one at a time — each with its own name, starting balance, plan
+type, and contribution. Every added plan appears as a removable chip and a
+line on the same chart, so you can freely overlay, say, a Non-Sacrificed
+baseline against two different Sacrificed scenarios, and remove any one of
+them without resetting the others.
 
 **Design note:** the maths (`pension_growth.py`) is kept completely separate
 from how it's displayed (`charts.py`, `pension_growth_cli.py`). The

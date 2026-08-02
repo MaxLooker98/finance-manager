@@ -43,9 +43,6 @@ export default function PensionSacrifice() {
   return (
     <section className="card">
       <h2>Pension Salary Sacrifice Planner</h2>
-      <p className="card-subtitle">
-        "Before" = standard auto-enrolment (your 5% + employer's 3%). Sacrifice replaces your 5%; employer's 3% stays the same.
-      </p>
       <form onSubmit={handleSubmit}>
         <label htmlFor="sacrifice-gross-income">Current gross annual salary (£)</label>
         <input

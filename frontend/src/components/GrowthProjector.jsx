@@ -11,7 +11,7 @@ import {
 } from 'recharts'
 import { getPensionGrowth } from '../api.js'
 
-const LINE_COLORS = ['#2f6f4f', '#d97706', '#2563eb', '#dc2626', '#7c3aed']
+const LINE_COLORS = ['#2f6f4f', '#d97706', '#2563eb', '#dc2626', '#7c3aed', '#0891b2', '#be185d']
 
 function formatCurrency(amount) {
   return new Intl.NumberFormat('en-GB', {
@@ -21,37 +21,22 @@ function formatCurrency(amount) {
   }).format(amount)
 }
 
-// "3000, 8000" -> { "£3,000/yr": 3000, "£8,000/yr": 8000 }
-function parseContributions(raw) {
-  const contributions = {}
+// Merge however many plans are currently added into one recharts-friendly
+// array: [ { year: 1, "Plan A": 1234, "Plan B": 5678 }, ... ]. Plans with
+// different year lengths are handled fine — recharts just stops that line
+// early wherever a plan has no more data.
+function buildChartData(plans) {
+  if (plans.length === 0) return []
 
-  for (const part of raw.split(',')) {
-    const cleaned = part.trim().replace(/[£,]/g, '')
-    if (!cleaned) continue
-
-    const amount = parseFloat(cleaned)
-    if (!Number.isNaN(amount) && amount >= 0) {
-      const label = `${formatCurrency(amount)}/yr`
-      contributions[label] = amount
-    }
-  }
-
-  return contributions
-}
-
-// Turns { label: [ {year, end_balance, ...}, ... ] } into recharts-friendly
-// rows: [ { year: 1, "label a": 1234, "label b": 5678 }, ... ]
-function buildChartData(scenarios) {
-  const labels = Object.keys(scenarios)
-  if (labels.length === 0) return []
-
-  const years = scenarios[labels[0]].length
+  const maxYears = Math.max(...plans.map((plan) => plan.records.length))
   const rows = []
 
-  for (let i = 0; i < years; i++) {
-    const row = { year: scenarios[labels[0]][i].year }
-    for (const label of labels) {
-      row[label] = scenarios[label][i].end_balance
+  for (let i = 0; i < maxYears; i++) {
+    const row = { year: i + 1 }
+    for (const plan of plans) {
+      if (plan.records[i]) {
+        row[plan.name] = plan.records[i].end_balance
+      }
     }
     rows.push(row)
   }
@@ -59,29 +44,36 @@ function buildChartData(scenarios) {
   return rows
 }
 
+let nextPlanId = 1
+
 export default function GrowthProjector() {
+  // Form fields for the plan currently being configured (not yet added)
+  const [planName, setPlanName] = useState('')
   const [startingBalance, setStartingBalance] = useState('')
-  const [contributionsInput, setContributionsInput] = useState('')
-  const [growthRatePct, setGrowthRatePct] = useState('')
-  const [years, setYears] = useState('')
   const [planType, setPlanType] = useState('sacrificed') // 'sacrificed' | 'non_sacrificed'
   const [grossIncome, setGrossIncome] = useState('')
-  const [scenarios, setScenarios] = useState(null)
+  const [contributionAmount, setContributionAmount] = useState('')
+  const [growthRatePct, setGrowthRatePct] = useState('')
+  const [years, setYears] = useState('')
+
+  // Plans that have actually been added and are shown on the chart
+  const [plans, setPlans] = useState([])
+
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(false)
 
-  async function handleSubmit(event) {
+  async function handleAddPlan(event) {
     event.preventDefault()
     setError(null)
-    setScenarios(null)
 
     const parsedBalance = parseFloat(startingBalance) || 0
+    const parsedContribution = parseFloat(contributionAmount)
     const parsedRate = parseFloat(growthRatePct)
     const parsedYears = parseInt(years, 10)
-    const contributions = parseContributions(contributionsInput)
+    const parsedGrossIncome = parseFloat(grossIncome)
 
-    if (Object.keys(contributions).length === 0) {
-      setError('Enter at least one contribution amount, e.g. 3000, 8000')
+    if (Number.isNaN(parsedContribution) || parsedContribution < 0) {
+      setError('Please enter a contribution amount, e.g. 5000')
       return
     }
     if (Number.isNaN(parsedRate)) {
@@ -92,24 +84,36 @@ export default function GrowthProjector() {
       setError('Please enter how many years to project (at least 1)')
       return
     }
-
-    const parsedGrossIncome = parseFloat(grossIncome)
     if (planType === 'non_sacrificed' && (Number.isNaN(parsedGrossIncome) || parsedGrossIncome < 0)) {
       setError('Enter your gross salary so we can work out the statutory baseline.')
       return
+    }
+
+    // Auto-generate a name if the user didn't give one, and make sure it's
+    // unique among plans currently on the chart (so chips/lines don't clash)
+    let name = planName.trim() || `${planType === 'non_sacrificed' ? 'Non-Sacrificed' : 'Sacrificed'} Plan`
+    const existingNames = new Set(plans.map((p) => p.name))
+    if (existingNames.has(name)) {
+      let suffix = 2
+      while (existingNames.has(`${name} (${suffix})`)) suffix += 1
+      name = `${name} (${suffix})`
     }
 
     setLoading(true)
     try {
       const data = await getPensionGrowth(
         parsedBalance,
-        contributions,
+        { [name]: parsedContribution },
         parsedRate,
         parsedYears,
         planType,
         planType === 'non_sacrificed' ? parsedGrossIncome : undefined,
       )
-      setScenarios(data)
+      const records = data[name]
+      const color = LINE_COLORS[plans.length % LINE_COLORS.length]
+
+      setPlans((prev) => [...prev, { id: nextPlanId++, name, color, records }])
+      setPlanName('') // clear the name field so the next plan needs a fresh one
     } catch (err) {
       setError(err.message)
     } finally {
@@ -117,16 +121,29 @@ export default function GrowthProjector() {
     }
   }
 
-  const chartData = scenarios ? buildChartData(scenarios) : []
-  const labels = scenarios ? Object.keys(scenarios) : []
+  function handleRemovePlan(id) {
+    setPlans((prev) => prev.filter((plan) => plan.id !== id))
+  }
+
+  const chartData = buildChartData(plans)
 
   return (
     <section className="card">
       <h2>Pension Growth Projector</h2>
       <p className="card-subtitle">
-        Non-Sacrificed plans get the statutory 8% baseline added automatically; Sacrificed plans use your numbers as entered.
+        Add one or more plans to overlay them on the same chart — great for comparing Sacrificed vs Non-Sacrificed, or different contribution levels.
       </p>
-      <form onSubmit={handleSubmit}>
+
+      <form onSubmit={handleAddPlan}>
+        <label htmlFor="plan-name">Plan name (optional)</label>
+        <input
+          id="plan-name"
+          type="text"
+          value={planName}
+          onChange={(e) => setPlanName(e.target.value)}
+          placeholder="e.g. Sacrifice £8k/yr"
+        />
+
         <label htmlFor="starting-balance">Current pension balance (£, 0 if none)</label>
         <input
           id="starting-balance"
@@ -139,12 +156,8 @@ export default function GrowthProjector() {
         />
 
         <label htmlFor="plan-type">Plan type</label>
-        <select
-          id="plan-type"
-          value={planType}
-          onChange={(e) => setPlanType(e.target.value)}
-        >
-          <option value="sacrificed">Sacrificed — contributions typed below are the full total</option>
+        <select id="plan-type" value={planType} onChange={(e) => setPlanType(e.target.value)}>
+          <option value="sacrificed">Sacrificed — contribution below is the full total</option>
           <option value="non_sacrificed">Non-Sacrificed — auto-add the statutory 8% baseline</option>
         </select>
 
@@ -163,17 +176,19 @@ export default function GrowthProjector() {
           </>
         )}
 
-        <label htmlFor="contributions">
+        <label htmlFor="contribution-amount">
           {planType === 'non_sacrificed'
-            ? 'Extra voluntary contribution(s) on top of the baseline (£, comma-separated, 0 for baseline only)'
-            : 'Annual contribution(s) to compare (£, comma-separated)'}
+            ? 'Extra voluntary contribution on top of the baseline (£, 0 for baseline only)'
+            : 'Annual contribution (£)'}
         </label>
         <input
-          id="contributions"
-          type="text"
-          value={contributionsInput}
-          onChange={(e) => setContributionsInput(e.target.value)}
-          placeholder="e.g. 3000, 6000, 9000"
+          id="contribution-amount"
+          type="number"
+          min="0"
+          step="100"
+          value={contributionAmount}
+          onChange={(e) => setContributionAmount(e.target.value)}
+          placeholder="e.g. 5000"
         />
 
         <label htmlFor="growth-rate">Assumed annual growth rate (%, fixed each year)</label>
@@ -197,20 +212,40 @@ export default function GrowthProjector() {
         />
 
         <button type="submit" disabled={loading}>
-          {loading ? 'Projecting…' : 'Project growth'}
+          {loading ? 'Adding…' : '+ Add Plan'}
         </button>
       </form>
 
       {error && <p className="error">{error}</p>}
 
-      {scenarios && (
+      {plans.length > 0 && (
         <>
+          <div className="plan-chips">
+            {plans.map((plan) => (
+              <span key={plan.id} className="plan-chip" style={{ borderColor: plan.color }}>
+                <span className="plan-chip-dot" style={{ backgroundColor: plan.color }} />
+                {plan.name}
+                <button
+                  type="button"
+                  className="plan-chip-remove"
+                  onClick={() => handleRemovePlan(plan.id)}
+                  aria-label={`Remove ${plan.name}`}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+
           <table className="results-table">
             <tbody>
-              {labels.map((label) => (
-                <tr key={label}>
-                  <td>{label}</td>
-                  <td>{formatCurrency(scenarios[label][scenarios[label].length - 1].end_balance)}</td>
+              {plans.map((plan) => (
+                <tr key={plan.id}>
+                  <td>{plan.name}</td>
+                  <td>
+                    {formatCurrency(plan.records[0]?.contribution ?? 0)}/yr &middot; final:{' '}
+                    {formatCurrency(plan.records[plan.records.length - 1]?.end_balance ?? 0)}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -224,12 +259,12 @@ export default function GrowthProjector() {
                 <YAxis tickFormatter={(value) => formatCurrency(value)} width={90} />
                 <Tooltip formatter={(value) => formatCurrency(value)} />
                 <Legend />
-                {labels.map((label, index) => (
+                {plans.map((plan) => (
                   <Line
-                    key={label}
+                    key={plan.id}
                     type="monotone"
-                    dataKey={label}
-                    stroke={LINE_COLORS[index % LINE_COLORS.length]}
+                    dataKey={plan.name}
+                    stroke={plan.color}
                     strokeWidth={2}
                     dot={false}
                   />

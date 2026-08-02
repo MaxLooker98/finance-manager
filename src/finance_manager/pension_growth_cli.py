@@ -33,7 +33,7 @@ def _read_int(prompt: str) -> int:
             print("Please enter a whole number, e.g. 20\n")
 
 
-def _read_contributions() -> dict:
+def _read_contribution_amounts() -> list:
     print("Enter the annual contribution amount(s) you want to compare.")
     print("You can enter several, separated by commas, e.g. 3000, 6000, 9000")
     raw = input("Annual contribution(s), £: ").strip()
@@ -44,7 +44,7 @@ def _read_contributions() -> dict:
         if part:
             amounts.append(float(part))
 
-    return {f"£{amount:,.0f}/yr contribution": amount for amount in amounts}
+    return amounts
 
 
 def run_growth_projector() -> None:
@@ -58,7 +58,7 @@ def run_growth_projector() -> None:
     plan_type = input("Non-Sacrificed or Sacrificed? (n/s): ").strip().lower()
     is_non_sacrificed = plan_type.startswith("n")
 
-    contributions = _read_contributions()
+    amounts = _read_contribution_amounts()
 
     baseline_note = None
     if is_non_sacrificed:
@@ -66,15 +66,20 @@ def run_growth_projector() -> None:
             "\nEnter your gross annual salary, to work out the statutory baseline: "
         )
         auto_enrolment = calculate_auto_enrolment(salary)
+        baseline = auto_enrolment.total_contribution
         baseline_note = (
             f"Statutory baseline added to every scenario: "
-            f"{format_currency(auto_enrolment.total_contribution)}/yr "
+            f"{format_currency(baseline)}/yr "
             f"(your 5% + employer's 3% on qualifying earnings)"
         )
+        # label shows the TRUE total (extra + baseline), not just what was typed
         contributions = {
-            label: amount + auto_enrolment.total_contribution
-            for label, amount in contributions.items()
+            f"{format_currency(amount + baseline)}/yr "
+            f"({format_currency(amount)} extra + {format_currency(baseline)} baseline)": amount + baseline
+            for amount in amounts
         }
+    else:
+        contributions = {f"{format_currency(amount)}/yr contribution": amount for amount in amounts}
 
     growth_rate_pct = _read_float("Enter an assumed annual growth rate, % (e.g. 5): ")
     years = _read_int("Project forward how many years?: ")
