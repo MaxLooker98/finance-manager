@@ -34,8 +34,7 @@ def _read_float(prompt: str) -> float:
 
 
 def run_pension_planner() -> None:
-    print("=== Pension Salary Sacrifice Planner ===")
-    print("('Before' = standard auto-enrolment: your 5% + employer's 3%)\n")
+    print("=== Pension Salary Sacrifice Planner ===\n")
 
     gross_income = _read_float("Enter your current gross annual salary: ")
     target_take_home = _read_float("Enter your desired (target) take-home pay: ")

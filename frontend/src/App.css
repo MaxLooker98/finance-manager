@@ -26,6 +26,13 @@ header p {
   font-size: 1.15rem;
 }
 
+.card-subtitle {
+  margin-top: -0.5rem;
+  margin-bottom: 1rem;
+  font-size: 0.85rem;
+  color: #777;
+}
+
 .card form {
   display: flex;
   flex-direction: column;
@@ -38,11 +45,14 @@ header p {
   font-weight: 600;
 }
 
-.card input {
+.card input,
+.card select {
   padding: 0.5rem 0.6rem;
   border: 1px solid #ccc;
   border-radius: 6px;
   font-size: 1rem;
+  font-family: inherit;
+  background: white;
 }
 
 .card button {
@@ -110,4 +120,45 @@ header p {
 
 .chart-wrapper {
   margin-top: 1.5rem;
+}
+
+.plan-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+
+.plan-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.5rem 0.3rem 0.6rem;
+  border: 1.5px solid #ccc;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  background: white;
+}
+
+.plan-chip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.card .plan-chip-remove {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  padding: 0 0.15rem;
+  color: #888;
+  margin: 0;
+  width: auto;
+}
+
+.card .plan-chip-remove:hover {
+  color: #b3261e;
 }
