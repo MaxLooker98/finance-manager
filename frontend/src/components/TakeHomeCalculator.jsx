@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { getTakeHome } from '../api.js'
+import { getTakeHome, STUDENT_LOAN_PLANS } from '../api.js'
 
 function formatCurrency(amount) {
   return new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(amount)
@@ -7,6 +7,8 @@ function formatCurrency(amount) {
 
 export default function TakeHomeCalculator() {
   const [grossIncome, setGrossIncome] = useState('')
+  const [hasStudentLoan, setHasStudentLoan] = useState(false)
+  const [studentLoanPlan, setStudentLoanPlan] = useState('plan_2')
   const [result, setResult] = useState(null)
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -24,7 +26,7 @@ export default function TakeHomeCalculator() {
 
     setLoading(true)
     try {
-      const data = await getTakeHome(parsed)
+      const data = await getTakeHome(parsed, hasStudentLoan ? studentLoanPlan : null)
       setResult(data)
     } catch (err) {
       setError(err.message)
@@ -48,6 +50,33 @@ export default function TakeHomeCalculator() {
           onChange={(e) => setGrossIncome(e.target.value)}
           placeholder="e.g. 45000"
         />
+
+        <label className="checkbox-label">
+          <input
+            type="checkbox"
+            checked={hasStudentLoan}
+            onChange={(e) => setHasStudentLoan(e.target.checked)}
+          />
+          I have a student loan
+        </label>
+
+        {hasStudentLoan && (
+          <>
+            <label htmlFor="student-loan-plan">Repayment plan</label>
+            <select
+              id="student-loan-plan"
+              value={studentLoanPlan}
+              onChange={(e) => setStudentLoanPlan(e.target.value)}
+            >
+              {STUDENT_LOAN_PLANS.map((plan) => (
+                <option key={plan} value={plan}>
+                  {plan.replace('_', ' ').replace(/^\w/, (c) => c.toUpperCase())}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+
         <button type="submit" disabled={loading}>
           {loading ? 'Calculating…' : 'Calculate'}
         </button>
@@ -75,6 +104,12 @@ export default function TakeHomeCalculator() {
                 <td>Pension (your 5%, auto-enrolment)</td>
                 <td>-{formatCurrency(result.employee_pension_contribution)}</td>
               </tr>
+              {result.student_loan_repayment > 0 && (
+                <tr>
+                  <td>Student loan repayment</td>
+                  <td>-{formatCurrency(result.student_loan_repayment)}</td>
+                </tr>
+              )}
               <tr className="highlight">
                 <td>Take-home pay</td>
                 <td>{formatCurrency(result.take_home_pay)}</td>

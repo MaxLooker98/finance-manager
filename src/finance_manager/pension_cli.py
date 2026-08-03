@@ -18,6 +18,7 @@ from finance_manager.pension import (
     solve_sacrifice_for_target_take_home,
     compare_with_sacrifice,
 )
+from finance_manager.student_loan import UNDERGRADUATE_PLANS
 
 
 def format_currency(amount: float) -> str:
@@ -33,19 +34,35 @@ def _read_float(prompt: str) -> float:
             print("Please enter a number, e.g. 45000\n")
 
 
+def _ask_student_loan_plan():
+    has_loan = input("Do you have a student loan? (y/n): ").strip().lower()
+    if not has_loan.startswith("y"):
+        return None
+
+    print(f"Which plan? Options: {', '.join(UNDERGRADUATE_PLANS)}")
+    while True:
+        plan = input("Plan: ").strip().lower().replace(" ", "_")
+        if plan in UNDERGRADUATE_PLANS:
+            return plan
+        print(f"Please enter one of: {', '.join(UNDERGRADUATE_PLANS)}")
+
+
 def run_pension_planner() -> None:
     print("=== Pension Salary Sacrifice Planner ===\n")
 
     gross_income = _read_float("Enter your current gross annual salary: ")
     target_take_home = _read_float("Enter your desired (target) take-home pay: ")
+    student_loan_plan = _ask_student_loan_plan()
 
     try:
-        sacrifice = solve_sacrifice_for_target_take_home(gross_income, target_take_home)
+        sacrifice = solve_sacrifice_for_target_take_home(
+            gross_income, target_take_home, student_loan_plan=student_loan_plan
+        )
     except ValueError as e:
         print(f"\n{e}\n")
         return
 
-    comparison = compare_with_sacrifice(gross_income, sacrifice)
+    comparison = compare_with_sacrifice(gross_income, sacrifice, student_loan_plan=student_loan_plan)
 
     print()
     print(f"Required pension sacrifice:  {format_currency(sacrifice)} per year")
@@ -58,6 +75,9 @@ def run_pension_planner() -> None:
           f"{format_currency(comparison.after.income_tax):>15}")
     print(f"{'National Insurance':25}{format_currency(comparison.before.national_insurance):>15}"
           f"{format_currency(comparison.after.national_insurance):>15}")
+    if student_loan_plan:
+        print(f"{'Student loan':25}{format_currency(comparison.before.student_loan_repayment):>15}"
+              f"{format_currency(comparison.after.student_loan_repayment):>15}")
     print(f"{'Take-home pay':25}{format_currency(comparison.before.take_home_pay):>15}"
           f"{format_currency(comparison.after.take_home_pay):>15}")
     print()
@@ -71,6 +91,8 @@ def run_pension_planner() -> None:
     print()
     print(f"Tax saved by sacrificing:   {format_currency(comparison.tax_saved)}")
     print(f"NI saved by sacrificing:    {format_currency(comparison.ni_saved)}")
+    if student_loan_plan:
+        print(f"Student loan saved:         {format_currency(comparison.student_loan_saved)}")
     print(f"Take-home reduced by:       {format_currency(comparison.take_home_reduction)}")
     print()
 

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { getPensionSacrifice } from '../api.js'
+import { getPensionSacrifice, STUDENT_LOAN_PLANS } from '../api.js'
 
 function formatCurrency(amount) {
   return new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(amount)
@@ -8,6 +8,8 @@ function formatCurrency(amount) {
 export default function PensionSacrifice() {
   const [grossIncome, setGrossIncome] = useState('')
   const [targetTakeHome, setTargetTakeHome] = useState('')
+  const [hasStudentLoan, setHasStudentLoan] = useState(false)
+  const [studentLoanPlan, setStudentLoanPlan] = useState('plan_2')
   const [result, setResult] = useState(null)
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -31,7 +33,11 @@ export default function PensionSacrifice() {
 
     setLoading(true)
     try {
-      const data = await getPensionSacrifice(parsedGross, parsedTarget)
+      const data = await getPensionSacrifice(
+        parsedGross,
+        parsedTarget,
+        hasStudentLoan ? studentLoanPlan : null,
+      )
       setResult(data)
     } catch (err) {
       setError(err.message)
@@ -65,6 +71,32 @@ export default function PensionSacrifice() {
           onChange={(e) => setTargetTakeHome(e.target.value)}
           placeholder="e.g. 40000"
         />
+
+        <label className="checkbox-label">
+          <input
+            type="checkbox"
+            checked={hasStudentLoan}
+            onChange={(e) => setHasStudentLoan(e.target.checked)}
+          />
+          I have a student loan
+        </label>
+
+        {hasStudentLoan && (
+          <>
+            <label htmlFor="sacrifice-student-loan-plan">Repayment plan</label>
+            <select
+              id="sacrifice-student-loan-plan"
+              value={studentLoanPlan}
+              onChange={(e) => setStudentLoanPlan(e.target.value)}
+            >
+              {STUDENT_LOAN_PLANS.map((plan) => (
+                <option key={plan} value={plan}>
+                  {plan.replace('_', ' ').replace(/^\w/, (c) => c.toUpperCase())}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
 
         <button type="submit" disabled={loading}>
           {loading ? 'Calculating…' : 'Calculate sacrifice'}
@@ -101,6 +133,13 @@ export default function PensionSacrifice() {
                 <td>{formatCurrency(result.before_national_insurance)}</td>
                 <td>{formatCurrency(result.after_national_insurance)}</td>
               </tr>
+              {result.before_student_loan_repayment > 0 && (
+                <tr>
+                  <td>Student loan</td>
+                  <td>{formatCurrency(result.before_student_loan_repayment)}</td>
+                  <td>{formatCurrency(result.after_student_loan_repayment)}</td>
+                </tr>
+              )}
               <tr className="highlight">
                 <td>Take-home pay</td>
                 <td>{formatCurrency(result.before_take_home)}</td>
@@ -119,6 +158,12 @@ export default function PensionSacrifice() {
                 <td>NI saved by sacrificing</td>
                 <td>{formatCurrency(result.ni_saved)}</td>
               </tr>
+              {result.student_loan_saved > 0 && (
+                <tr>
+                  <td>Student loan saved by sacrificing</td>
+                  <td>{formatCurrency(result.student_loan_saved)}</td>
+                </tr>
+              )}
             </tbody>
           </table>
 

@@ -119,3 +119,39 @@ def test_pension_growth_non_sacrificed_requires_gross_income():
         },
     )
     assert response.status_code == 400
+
+
+def test_take_home_without_student_loan():
+    response = client.post("/api/take-home", json={"gross_income": 45000})
+    assert response.status_code == 200
+    assert response.json()["student_loan_repayment"] == 0.0
+
+
+def test_take_home_with_student_loan():
+    response = client.post(
+        "/api/take-home", json={"gross_income": 45000, "student_loan_plan": "plan_2"}
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["student_loan_repayment"] > 0
+    # tax and NI should be unaffected by the student loan
+    without = client.post("/api/take-home", json={"gross_income": 45000}).json()
+    assert data["income_tax"] == pytest.approx(without["income_tax"])
+    assert data["take_home_pay"] < without["take_home_pay"]
+
+
+def test_pension_sacrifice_with_student_loan():
+    response = client.post(
+        "/api/pension-sacrifice",
+        json={
+            "gross_income": 60000,
+            "target_take_home": 40000,
+            "student_loan_plan": "plan_2",
+        },
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["before_student_loan_repayment"] > 0
+    assert data["after_student_loan_repayment"] < data["before_student_loan_repayment"]
+    assert data["student_loan_saved"] > 0
+    assert data["after_take_home"] == pytest.approx(40000, abs=1)

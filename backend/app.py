@@ -53,6 +53,7 @@ def health() -> dict:
 
 class TakeHomeRequest(BaseModel):
     gross_income: float
+    student_loan_plan: str | None = None  # "plan_1", "plan_2", "plan_4", "plan_5", or None
 
 
 class TakeHomeResponse(BaseModel):
@@ -62,6 +63,7 @@ class TakeHomeResponse(BaseModel):
     employee_pension_contribution: float
     employer_pension_contribution: float
     total_pension_contribution: float
+    student_loan_repayment: float
     take_home_pay: float
     effective_tax_rate: float
 
@@ -71,7 +73,13 @@ def take_home(payload: TakeHomeRequest) -> TakeHomeResponse:
     if payload.gross_income < 0:
         raise HTTPException(status_code=400, detail="gross_income cannot be negative")
 
-    result = calculate_take_home_pay_with_pension(payload.gross_income)
+    try:
+        result = calculate_take_home_pay_with_pension(
+            payload.gross_income, student_loan_plan=payload.student_loan_plan
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
     return TakeHomeResponse(
         gross_income=result.gross_income,
         income_tax=result.income_tax,
@@ -79,6 +87,7 @@ def take_home(payload: TakeHomeRequest) -> TakeHomeResponse:
         employee_pension_contribution=result.employee_pension_contribution,
         employer_pension_contribution=result.employer_pension_contribution,
         total_pension_contribution=result.total_pension_contribution,
+        student_loan_repayment=result.student_loan_repayment,
         take_home_pay=result.take_home_pay,
         effective_tax_rate=result.effective_tax_rate,
     )
@@ -92,6 +101,7 @@ def take_home(payload: TakeHomeRequest) -> TakeHomeResponse:
 class SacrificeRequest(BaseModel):
     gross_income: float
     target_take_home: float
+    student_loan_plan: str | None = None
 
 
 class SacrificeResponse(BaseModel):
@@ -101,6 +111,8 @@ class SacrificeResponse(BaseModel):
     after_income_tax: float
     before_national_insurance: float
     after_national_insurance: float
+    before_student_loan_repayment: float
+    after_student_loan_repayment: float
     before_take_home: float
     after_take_home: float
     before_employee_pension_contribution: float
@@ -109,18 +121,23 @@ class SacrificeResponse(BaseModel):
     after_total_pension_contribution: float
     tax_saved: float
     ni_saved: float
+    student_loan_saved: float
 
 
 @app.post("/api/pension-sacrifice", response_model=SacrificeResponse)
 def pension_sacrifice(payload: SacrificeRequest) -> SacrificeResponse:
     try:
         sacrifice = solve_sacrifice_for_target_take_home(
-            payload.gross_income, payload.target_take_home
+            payload.gross_income,
+            payload.target_take_home,
+            student_loan_plan=payload.student_loan_plan,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-    comparison = compare_with_sacrifice(payload.gross_income, sacrifice)
+    comparison = compare_with_sacrifice(
+        payload.gross_income, sacrifice, student_loan_plan=payload.student_loan_plan
+    )
 
     return SacrificeResponse(
         sacrifice_amount=sacrifice,
@@ -129,6 +146,8 @@ def pension_sacrifice(payload: SacrificeRequest) -> SacrificeResponse:
         after_income_tax=comparison.after.income_tax,
         before_national_insurance=comparison.before.national_insurance,
         after_national_insurance=comparison.after.national_insurance,
+        before_student_loan_repayment=comparison.before.student_loan_repayment,
+        after_student_loan_repayment=comparison.after.student_loan_repayment,
         before_take_home=comparison.before.take_home_pay,
         after_take_home=comparison.after.take_home_pay,
         before_employee_pension_contribution=comparison.before.employee_pension_contribution,
@@ -137,6 +156,7 @@ def pension_sacrifice(payload: SacrificeRequest) -> SacrificeResponse:
         after_total_pension_contribution=comparison.after_total_pension_contribution,
         tax_saved=comparison.tax_saved,
         ni_saved=comparison.ni_saved,
+        student_loan_saved=comparison.student_loan_saved,
     )
 
 

@@ -7,6 +7,7 @@ A UK personal finance toolkit, built iteratively:
 - **Phase 3 (done):** pension growth projections at a chosen interest rate, comparable across different contribution levels
 - **Phase 4 (done):** a real website — FastAPI backend + React frontend, all three tools working end-to-end in the browser
 - **Auto-enrolment (done):** the statutory workplace pension minimum (5% you, 3% employer, on qualifying earnings £6,240–£50,270) is built into both the standard calculator and the sacrifice planner — see below
+- **Student loans (done):** optional Plan 1/2/4/5 repayments (9% above your plan's threshold), correctly reduced by salary sacrifice since it lowers your contractual pay — see below
 
 Rates used: England / Wales / Northern Ireland, 2026/27 tax year.
 
@@ -90,6 +91,33 @@ One thing worth understanding, not just accepting: for the *same* hit to
 your take-home pay, salary sacrifice moves more money into your pension
 than the standard 5% would, because sacrifice gets relief on both tax and
 NI (~28% combined) versus tax only (~20%) for the standard contribution.
+
+## Student loans
+
+Optional in both the take-home calculator and the sacrifice planner — tick
+"I have a student loan" and pick your plan. Implemented in
+`student_loan.py`, with 2026/27 thresholds verified against the official
+GOV.UK guide:
+
+| Plan | Threshold | Rate |
+|---|---|---|
+| Plan 1 | £26,900 | 9% |
+| Plan 2 | £29,385 | 9% |
+| Plan 4 (Scotland) | £33,795 | 9% |
+| Plan 5 | £25,000 | 9% |
+
+**Earnings basis:** student loan repayments use the exact same earnings
+figure as National Insurance — not income tax. That means:
+- The auto-enrolment 5% net-pay pension contribution does **not** reduce
+  what your repayment is calculated on (same as NI).
+- Salary sacrifice **does** reduce it, since sacrifice lowers your
+  contractual gross pay before payroll ever sees it (also same as NI). The
+  sacrifice planner's "Before"/"After" comparison reflects this directly —
+  sacrificing more genuinely lowers your student loan repayment too, not
+  just your tax and NI.
+
+Postgraduate Loans (6% above £21,000) aren't implemented yet — only
+undergraduate Plans 1, 2, 4 and 5, one at a time.
 
 ## Using the pension growth projector (Phase 3)
 

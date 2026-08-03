@@ -16,9 +16,15 @@ auto-enrolled, contributing the statutory 5%/3% split. Choosing a
 sacrifice amount REPLACES your 5% employee contribution (it becomes
 the whole of your side of the deal), while your employer's 3% stays
 exactly the same regardless of what you sacrifice.
+
+Student loan interaction (see student_loan.py): repayments use the
+same earnings basis as NI, so sacrificing genuinely reduces them too
+— this falls out automatically from reusing calculate_take_home_pay
+on the reduced gross income, no special-casing needed here.
 """
 
 from dataclasses import dataclass
+from typing import Optional
 
 from finance_manager.salary import (
     calculate_take_home_pay,
@@ -50,6 +56,10 @@ class SacrificeComparison:
         return self.before.national_insurance - self.after.national_insurance
 
     @property
+    def student_loan_saved(self) -> float:
+        return self.before.student_loan_repayment - self.after.student_loan_repayment
+
+    @property
     def take_home_reduction(self) -> float:
         return self.before.take_home_pay - self.after.take_home_pay
 
@@ -64,21 +74,31 @@ class SacrificeComparison:
         return self.sacrifice_amount + self.employer_pension_contribution
 
 
-def compare_with_sacrifice(gross_income: float, sacrifice_amount: float) -> SacrificeComparison:
+def compare_with_sacrifice(
+    gross_income: float,
+    sacrifice_amount: float,
+    student_loan_plan: Optional[str] = None,
+) -> SacrificeComparison:
     """Compare take-home pay with and without a given sacrifice amount.
 
     "Before" reflects the realistic default (standard auto-enrolment).
     "After" reflects sacrificing instead — which replaces your 5%
     employee contribution, while the employer's 3% is carried over
     unchanged.
+
+    student_loan_plan (optional): if given, student loan repayments
+    are included in both scenarios, correctly smaller in "after" since
+    sacrifice reduces the earnings they're assessed on.
     """
     if sacrifice_amount < 0:
         raise ValueError("sacrifice_amount cannot be negative")
     if sacrifice_amount > gross_income:
         raise ValueError("sacrifice_amount cannot exceed gross_income")
 
-    before = calculate_take_home_pay_with_pension(gross_income)
-    after = calculate_take_home_pay(gross_income - sacrifice_amount)
+    before = calculate_take_home_pay_with_pension(gross_income, student_loan_plan=student_loan_plan)
+    after = calculate_take_home_pay(
+        gross_income - sacrifice_amount, student_loan_plan=student_loan_plan
+    )
     employer_pension_contribution = calculate_auto_enrolment(gross_income).employer_contribution
 
     return SacrificeComparison(
@@ -94,6 +114,7 @@ def solve_sacrifice_for_target_take_home(
     gross_income: float,
     target_take_home: float,
     tolerance: float = 0.01,
+    student_loan_plan: Optional[str] = None,
 ) -> float:
     """Find the sacrifice amount (in £) needed to hit a target take-home pay.
 
@@ -107,10 +128,16 @@ def solve_sacrifice_for_target_take_home(
     higher than the standard auto-enrolment baseline (which has your 5%
     coming out automatically).
 
+    student_loan_plan (optional): if given, the solver accounts for
+    student loan repayments (and how sacrifice reduces them) at every
+    step, so the sacrifice amount found is still exactly right.
+
     Raises ValueError if the target isn't achievable (i.e. it's higher
     than that ceiling, or below £0).
     """
-    max_take_home = calculate_take_home_pay(gross_income).take_home_pay
+    max_take_home = calculate_take_home_pay(
+        gross_income, student_loan_plan=student_loan_plan
+    ).take_home_pay
 
     if target_take_home > max_take_home:
         raise ValueError(
@@ -123,7 +150,9 @@ def solve_sacrifice_for_target_take_home(
     low, high = 0.0, gross_income
     while high - low > tolerance:
         mid = (low + high) / 2
-        current_take_home = calculate_take_home_pay(gross_income - mid).take_home_pay
+        current_take_home = calculate_take_home_pay(
+            gross_income - mid, student_loan_plan=student_loan_plan
+        ).take_home_pay
 
         if current_take_home > target_take_home:
             # not sacrificing enough yet
