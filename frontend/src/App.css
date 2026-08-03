@@ -45,6 +45,19 @@ header p {
   font-weight: 600;
 }
 
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.checkbox-label input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+
 .card input,
 .card select {
   padding: 0.5rem 0.6rem;

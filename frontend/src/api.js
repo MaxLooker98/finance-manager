@@ -20,14 +20,20 @@ async function postJSON(path, body) {
   return response.json()
 }
 
-export function getTakeHome(grossIncome) {
-  return postJSON('/api/take-home', { gross_income: grossIncome })
+export const STUDENT_LOAN_PLANS = ['plan_1', 'plan_2', 'plan_4', 'plan_5']
+
+export function getTakeHome(grossIncome, studentLoanPlan) {
+  return postJSON('/api/take-home', {
+    gross_income: grossIncome,
+    student_loan_plan: studentLoanPlan || null,
+  })
 }
 
-export function getPensionSacrifice(grossIncome, targetTakeHome) {
+export function getPensionSacrifice(grossIncome, targetTakeHome, studentLoanPlan) {
   return postJSON('/api/pension-sacrifice', {
     gross_income: grossIncome,
     target_take_home: targetTakeHome,
+    student_loan_plan: studentLoanPlan || null,
   })
 }
 
