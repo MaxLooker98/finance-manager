@@ -8,6 +8,7 @@ A UK personal finance toolkit, built iteratively:
 - **Phase 4 (done):** a real website — FastAPI backend + React frontend, all three tools working end-to-end in the browser
 - **Auto-enrolment (done):** the statutory workplace pension minimum (5% you, 3% employer, on qualifying earnings £6,240–£50,270) is built into both the standard calculator and the sacrifice planner — see below
 - **Student loans (done):** optional Plan 1/2/4/5 repayments (9% above your plan's threshold), correctly reduced by salary sacrifice since it lowers your contractual pay — see below
+- **ISA vs pension (done):** compare growth of an ISA contribution against pension sacrifice for the same target take-home pay, including the pension withdrawal tax an ISA never has to pay — see below
 
 Rates used: England / Wales / Northern Ireland, 2026/27 tax year.
 
@@ -119,6 +120,36 @@ figure as National Insurance — not income tax. That means:
 Postgraduate Loans (6% above £21,000) aren't implemented yet — only
 undergraduate Plans 1, 2, 4 and 5, one at a time.
 
+## ISA vs pension: comparing like for like
+
+An ISA contribution is fundamentally different from a pension sacrifice:
+it comes out of your ALREADY-TAXED take-home pay, with no relief going in
+— but in exchange, growth and withdrawals are completely tax-free,
+forever, and accessible any time. A pension sacrifice gets tax + NI
+relief going in (so more money ends up invested for the same hit to your
+take-home pay), but it's locked away and the 75% non-tax-free portion is
+taxed as income when you eventually withdraw it.
+
+To compare them fairly, both routes start from the same question: "I
+want my take-home pay to be £X." The ISA contribution is just the gap
+between your normal take-home and that target (`isa.py` — no tax
+relief means no complex maths, just subtraction). The pension route
+reuses the existing sacrifice solver. For the same £ given up in
+take-home pay, you'll generally see the pension route accumulate
+noticeably more — but the growth projector's dashed "net if withdrawn"
+line (see below) shows what's actually left after the withdrawal tax
+bites, which narrows that gap.
+
+**Pension withdrawal tax** (`pension_withdrawal.py`): 25% of a pension
+pot can be withdrawn completely tax-free (capped at the Lump Sum
+Allowance, £268,275 for 2026/27); the remaining 75% is taxed as income
+at your normal marginal rate. Spreading withdrawals over more years
+keeps each year's taxable amount lower, often meaning less total tax —
+the growth projector lets you set how many years to assume. This models
+withdrawing as your only income in the withdrawal year(s), which is a
+simplification (no state pension, no other income) — illustrative, not
+retirement advice.
+
 ## Using the pension growth projector (Phase 3)
 
 Run `python -m finance_manager.main`, choose option **3**, then enter:
@@ -127,21 +158,31 @@ Run `python -m finance_manager.main`, choose option **3**, then enter:
    statutory 8% baseline is added automatically — you'll be asked for your
    salary to work it out) or a **Sacrificed** plan (your numbers are used
    exactly as typed, since sacrifice already includes everything)
-3. One or more annual contribution amounts to compare, comma-separated (e.g. `3000, 6000, 9000`)
+   ISA (a target take-home pay, from which the ISA contribution is worked out)
+3. One or more annual contribution amounts (or target take-homes, for ISA) to
+   compare, comma-separated (e.g. `3000, 6000, 9000`)
 4. An assumed annual growth rate as a %, e.g. `5` — this stays fixed for every year of the projection
 5. How many years to project forward
 
 You'll get a final-balance summary for each scenario, the option to see a full
 year-by-year table for any one scenario, and the option to save a comparison
-chart as a PNG.
+chart as a PNG. For Non-Sacrificed and Sacrificed (pension) scenarios, you can
+also see what you'd actually net after withdrawal tax, spread over however
+many years you choose. Note the CLI runs one plan type per session — to
+directly overlay a pension plan against an ISA plan on the same chart, use
+the website.
 
 **On the website**, the growth projector works a bit differently: instead of
 entering several contribution amounts to compare at once, you configure and
 **Add Plan** one at a time — each with its own name, starting balance, plan
-type, and contribution. Every added plan appears as a removable chip and a
-line on the same chart, so you can freely overlay, say, a Non-Sacrificed
-baseline against two different Sacrificed scenarios, and remove any one of
-them without resetting the others.
+type (Sacrificed, Non-Sacrificed, or ISA), and contribution. Every added plan
+appears as a removable chip and a line on the same chart, so you can freely
+overlay, say, a Sacrificed pension against an ISA targeting the same
+take-home pay, and remove any one of them without resetting the others.
+Pension-type plans (Sacrificed/Non-Sacrificed) also get a second, dashed line
+showing "net if withdrawn" — the same pot value after the 25% tax-free lump
+sum and tax on the rest — so the withdrawal tax hit is visible directly on
+the chart, not just in the summary table underneath it.
 
 **Design note:** the maths (`pension_growth.py`) is kept completely separate
 from how it's displayed (`charts.py`, `pension_growth_cli.py`). The
