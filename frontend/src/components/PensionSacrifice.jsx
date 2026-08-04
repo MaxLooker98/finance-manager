@@ -10,6 +10,8 @@ export default function PensionSacrifice() {
   const [targetTakeHome, setTargetTakeHome] = useState('')
   const [hasStudentLoan, setHasStudentLoan] = useState(false)
   const [studentLoanPlan, setStudentLoanPlan] = useState('plan_2')
+  const [hasCustomEmployerRate, setHasCustomEmployerRate] = useState(false)
+  const [employerRatePercent, setEmployerRatePercent] = useState('')
   const [result, setResult] = useState(null)
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -31,12 +33,23 @@ export default function PensionSacrifice() {
       return
     }
 
+    let employerRate = null
+    if (hasCustomEmployerRate) {
+      const parsedEmployerPct = parseFloat(employerRatePercent)
+      if (Number.isNaN(parsedEmployerPct) || parsedEmployerPct <= 0) {
+        setError('Please enter a valid employer contribution percentage greater than 0.')
+        return
+      }
+      employerRate = parsedEmployerPct / 100
+    }
+
     setLoading(true)
     try {
       const data = await getPensionSacrifice(
         parsedGross,
         parsedTarget,
         hasStudentLoan ? studentLoanPlan : null,
+        employerRate,
       )
       setResult(data)
     } catch (err) {
@@ -95,6 +108,30 @@ export default function PensionSacrifice() {
                 </option>
               ))}
             </select>
+          </>
+        )}
+
+        <label className="checkbox-label">
+          <input
+            type="checkbox"
+            checked={hasCustomEmployerRate}
+            onChange={(e) => setHasCustomEmployerRate(e.target.checked)}
+          />
+          My employer contributes more than 3%
+        </label>
+
+        {hasCustomEmployerRate && (
+          <>
+            <label htmlFor="employer-rate-percent">Employer contribution (% of your full salary)</label>
+            <input
+              id="employer-rate-percent"
+              type="number"
+              min="0"
+              step="0.5"
+              value={employerRatePercent}
+              onChange={(e) => setEmployerRatePercent(e.target.value)}
+              placeholder="e.g. 6"
+            />
           </>
         )}
 
@@ -185,6 +222,16 @@ export default function PensionSacrifice() {
                 <td>Employer contribution</td>
                 <td>{formatCurrency(result.employer_pension_contribution)}</td>
                 <td>{formatCurrency(result.employer_pension_contribution)}</td>
+              </tr>
+              <tr>
+                <td>Employer NI saved</td>
+                <td>{formatCurrency(0)}</td>
+                <td>{formatCurrency(result.employer_ni_saved)}</td>
+              </tr>
+              <tr>
+                <td>Employer could contribute (matching NI saved)</td>
+                <td>{formatCurrency(result.employer_pension_contribution)}</td>
+                <td>{formatCurrency(result.employer_contribution_if_ni_matched)}</td>
               </tr>
               <tr className="highlight">
                 <td>Total into pension</td>

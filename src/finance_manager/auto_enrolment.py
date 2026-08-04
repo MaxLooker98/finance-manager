@@ -18,6 +18,7 @@ whole salary the more you earn above the band.
 """
 
 from dataclasses import dataclass
+from typing import Optional
 
 LOWER_QUALIFYING_EARNINGS = 6_240.0
 UPPER_QUALIFYING_EARNINGS = 50_270.0
@@ -47,13 +48,34 @@ def qualifying_earnings(gross_income: float) -> float:
     return max(0.0, upper_capped - LOWER_QUALIFYING_EARNINGS)
 
 
-def calculate_auto_enrolment(gross_income: float) -> AutoEnrolmentResult:
-    """Calculate the statutory minimum employee + employer pension contributions."""
+def calculate_auto_enrolment(
+    gross_income: float, employer_rate: Optional[float] = None
+) -> AutoEnrolmentResult:
+    """Calculate the statutory minimum employee + employer pension contributions.
+
+    employer_rate (optional): overrides the statutory 3% employer minimum
+    with an actual employer contribution rate, expressed as a % of your
+    FULL gross salary — not just qualifying earnings, since real "employer
+    matches X%" offers are usually quoted this way. Must be greater than 0.
+    Note this is a simplification: because it's on a different base to the
+    qualifying-earnings band, no floor at the statutory 3% is enforced here
+    (a low % of full salary can still legitimately exceed 3% of the band).
+    When omitted, the statutory 3%-of-qualifying-earnings minimum applies
+    exactly as before.
+    """
     qe = qualifying_earnings(gross_income)
+    if employer_rate is not None and employer_rate <= 0:
+        raise ValueError("employer_rate must be greater than 0")
+
+    employer_contribution = (
+        gross_income * employer_rate
+        if employer_rate is not None
+        else qe * EMPLOYER_MIN_RATE
+    )
 
     return AutoEnrolmentResult(
         gross_income=gross_income,
         qualifying_earnings=qe,
         employee_contribution=qe * EMPLOYEE_MIN_RATE,
-        employer_contribution=qe * EMPLOYER_MIN_RATE,
+        employer_contribution=employer_contribution,
     )

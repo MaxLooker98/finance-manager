@@ -104,6 +104,7 @@ class SacrificeRequest(BaseModel):
     gross_income: float
     target_take_home: float
     student_loan_plan: str | None = None
+    employer_rate: float | None = None  # e.g. 0.06 for 6% of full gross salary
 
 
 class SacrificeResponse(BaseModel):
@@ -124,6 +125,8 @@ class SacrificeResponse(BaseModel):
     tax_saved: float
     ni_saved: float
     student_loan_saved: float
+    employer_ni_saved: float
+    employer_contribution_if_ni_matched: float
 
 
 @app.post("/api/pension-sacrifice", response_model=SacrificeResponse)
@@ -134,12 +137,14 @@ def pension_sacrifice(payload: SacrificeRequest) -> SacrificeResponse:
             payload.target_take_home,
             student_loan_plan=payload.student_loan_plan,
         )
+        comparison = compare_with_sacrifice(
+            payload.gross_income,
+            sacrifice,
+            student_loan_plan=payload.student_loan_plan,
+            employer_rate=payload.employer_rate,
+        )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-
-    comparison = compare_with_sacrifice(
-        payload.gross_income, sacrifice, student_loan_plan=payload.student_loan_plan
-    )
 
     return SacrificeResponse(
         sacrifice_amount=sacrifice,
@@ -159,6 +164,8 @@ def pension_sacrifice(payload: SacrificeRequest) -> SacrificeResponse:
         tax_saved=comparison.tax_saved,
         ni_saved=comparison.ni_saved,
         student_loan_saved=comparison.student_loan_saved,
+        employer_ni_saved=comparison.employer_ni_saved,
+        employer_contribution_if_ni_matched=comparison.employer_contribution_if_ni_matched,
     )
 
 
