@@ -27,6 +27,8 @@ from finance_manager.pension import (
 )
 from finance_manager.pension_growth import compare_growth_scenarios, projection_to_dicts
 from finance_manager.auto_enrolment import calculate_auto_enrolment
+from finance_manager.isa import calculate_isa_contribution_for_target_take_home
+from finance_manager.pension_withdrawal import calculate_pension_withdrawal_series
 
 app = FastAPI(title="Finance Manager API")
 
@@ -164,16 +166,20 @@ def pension_sacrifice(payload: SacrificeRequest) -> SacrificeResponse:
 # For a "non_sacrificed" plan, the statutory 8% baseline (5% employee + 3%
 # employer, based on gross_income) is automatically added to every
 # contribution amount. For a "sacrificed" plan, contributions are used
-# exactly as given — you're expected to already be entering the full
-# amount you want modelled.
+# exactly as given. For an "isa" plan, contributions are IGNORED — the
+# real contribution is computed server-side from gross_income and
+# target_take_home (an ISA contribution is just the gap between your
+# normal take-home and the target, since ISAs get no tax relief).
 
 class GrowthRequest(BaseModel):
     starting_balance: float
-    contributions: Dict[str, float]   # e.g. {"£5,000/yr": 5000}
+    contributions: Dict[str, float]   # e.g. {"£5,000/yr": 5000}. Ignored for plan_type "isa".
     growth_rate_pct: float            # e.g. 5 for 5%
     years: int
-    plan_type: str = "sacrificed"     # "sacrificed" or "non_sacrificed"
-    gross_income: float | None = None  # required if plan_type == "non_sacrificed"
+    plan_type: str = "sacrificed"     # "sacrificed" | "non_sacrificed" | "isa"
+    gross_income: float | None = None       # required for "non_sacrificed" and "isa"
+    target_take_home: float | None = None   # required for "isa"
+    student_loan_plan: str | None = None    # optional, used for "isa"
 
 
 @app.post("/api/pension-growth")
@@ -192,6 +198,24 @@ def pension_growth(payload: GrowthRequest) -> Dict[str, list]:
         baseline = calculate_auto_enrolment(payload.gross_income).total_contribution
         contributions = {label: amount + baseline for label, amount in contributions.items()}
 
+    elif payload.plan_type == "isa":
+        if payload.gross_income is None or payload.target_take_home is None:
+            raise HTTPException(
+                status_code=400,
+                detail="gross_income and target_take_home are required when plan_type is 'isa'",
+            )
+        try:
+            isa_result = calculate_isa_contribution_for_target_take_home(
+                payload.gross_income,
+                payload.target_take_home,
+                student_loan_plan=payload.student_loan_plan,
+            )
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        # replace whatever contribution values were sent — the real amount
+        # is computed here, contributions dict is only used for its label(s)
+        contributions = {label: isa_result.isa_contribution for label in contributions}
+
     scenarios = compare_growth_scenarios(
         starting_balance=payload.starting_balance,
         contributions=contributions,
@@ -199,3 +223,45 @@ def pension_growth(payload: GrowthRequest) -> Dict[str, list]:
         years=payload.years,
     )
     return {label: projection_to_dicts(records) for label, records in scenarios.items()}
+
+
+# --- Pension withdrawal tax ---------------------------------------------------
+# The "big differentiator" against an ISA: pension withdrawals are taxed
+# (25% tax-free, 75% at your marginal rate), ISA withdrawals never are.
+# Takes a whole series of pot values (e.g. one per year of a growth
+# projection) so the frontend can chart "net if withdrawn" alongside the
+# raw growing balance, not just a single final figure.
+
+class WithdrawalSeriesRequest(BaseModel):
+    pot_values: list[float]
+    withdrawal_years: int = 1
+
+
+class WithdrawalPoint(BaseModel):
+    pension_pot: float
+    tax_free_lump_sum: float
+    taxable_amount: float
+    total_tax: float
+    net_amount: float
+
+
+@app.post("/api/pension-withdrawal-series", response_model=list[WithdrawalPoint])
+def pension_withdrawal_series(payload: WithdrawalSeriesRequest) -> list[WithdrawalPoint]:
+    if payload.withdrawal_years < 1:
+        raise HTTPException(status_code=400, detail="withdrawal_years must be at least 1")
+    for pot in payload.pot_values:
+        if pot < 0:
+            raise HTTPException(status_code=400, detail="pot_values cannot be negative")
+
+    results = calculate_pension_withdrawal_series(payload.pot_values, payload.withdrawal_years)
+
+    return [
+        WithdrawalPoint(
+            pension_pot=r.pension_pot,
+            tax_free_lump_sum=r.tax_free_lump_sum,
+            taxable_amount=r.taxable_amount,
+            total_tax=r.total_tax,
+            net_amount=r.net_amount,
+        )
+        for r in results
+    ]

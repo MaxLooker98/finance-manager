@@ -155,3 +155,62 @@ def test_pension_sacrifice_with_student_loan():
     assert data["after_student_loan_repayment"] < data["before_student_loan_repayment"]
     assert data["student_loan_saved"] > 0
     assert data["after_take_home"] == pytest.approx(40000, abs=1)
+
+
+def test_pension_growth_isa_plan_type():
+    response = client.post(
+        "/api/pension-growth",
+        json={
+            "starting_balance": 0,
+            "contributions": {"My ISA": 0},  # value ignored, gets replaced server-side
+            "growth_rate_pct": 5,
+            "years": 10,
+            "plan_type": "isa",
+            "gross_income": 60000,
+            "target_take_home": 40000,
+        },
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert "My ISA" in data
+    assert len(data["My ISA"]) == 10
+    assert data["My ISA"][-1]["end_balance"] > 0
+
+
+def test_pension_growth_isa_requires_target_take_home():
+    response = client.post(
+        "/api/pension-growth",
+        json={
+            "starting_balance": 0,
+            "contributions": {"My ISA": 0},
+            "growth_rate_pct": 5,
+            "years": 10,
+            "plan_type": "isa",
+            "gross_income": 60000,
+        },
+    )
+    assert response.status_code == 400
+
+
+def test_pension_withdrawal_series():
+    response = client.post(
+        "/api/pension-withdrawal-series",
+        json={"pot_values": [100000, 200000, 300000], "withdrawal_years": 1},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 3
+    # tax-free portion should be 25% for pots below the Lump Sum Allowance
+    assert data[0]["tax_free_lump_sum"] == pytest.approx(25000)
+    assert data[1]["tax_free_lump_sum"] == pytest.approx(50000)
+    # net should always be less than or equal to the pot (never more)
+    for point in data:
+        assert point["net_amount"] <= point["pension_pot"]
+
+
+def test_pension_withdrawal_series_rejects_negative_pots():
+    response = client.post(
+        "/api/pension-withdrawal-series",
+        json={"pot_values": [100000, -5], "withdrawal_years": 1},
+    )
+    assert response.status_code == 400

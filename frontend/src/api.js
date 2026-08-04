@@ -37,13 +37,37 @@ export function getPensionSacrifice(grossIncome, targetTakeHome, studentLoanPlan
   })
 }
 
-export function getPensionGrowth(startingBalance, contributions, growthRatePct, years, planType, grossIncome) {
+// Switched to a single options object here since this call now has 7
+// possible fields (ISA plans need target_take_home too) — positional
+// arguments were getting hard to read at the call site.
+export function getPensionGrowth({
+  startingBalance,
+  contributions,
+  growthRatePct,
+  years,
+  planType,           // 'sacrificed' | 'non_sacrificed' | 'isa'
+  grossIncome,        // required for 'non_sacrificed' and 'isa'
+  targetTakeHome,     // required for 'isa'
+  studentLoanPlan,    // optional, used for 'isa'
+}) {
   return postJSON('/api/pension-growth', {
     starting_balance: startingBalance,
     contributions: contributions,
     growth_rate_pct: growthRatePct,
     years: years,
-    plan_type: planType,       // 'sacrificed' or 'non_sacrificed'
-    gross_income: grossIncome, // only required when planType is 'non_sacrificed'
+    plan_type: planType,
+    gross_income: grossIncome,
+    target_take_home: targetTakeHome,
+    student_loan_plan: studentLoanPlan || null,
+  })
+}
+
+// Given a series of pot values (e.g. one per year of a growth projection),
+// returns the withdrawal tax breakdown for each one — pensions only, ISAs
+// are never taxed on withdrawal so there's nothing to call this for.
+export function getPensionWithdrawalSeries(potValues, withdrawalYears) {
+  return postJSON('/api/pension-withdrawal-series', {
+    pot_values: potValues,
+    withdrawal_years: withdrawalYears,
   })
 }
