@@ -61,6 +61,28 @@ def test_pension_sacrifice_rejects_unachievable_target():
     assert response.status_code == 400
 
 
+def test_pension_sacrifice_with_employer_rate():
+    response = client.post(
+        "/api/pension-sacrifice",
+        json={"gross_income": 60000, "target_take_home": 40000, "employer_rate": 0.06},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["employer_pension_contribution"] == pytest.approx(60000 * 0.06)
+    assert data["employer_ni_saved"] > 0
+    assert data["employer_contribution_if_ni_matched"] == pytest.approx(
+        data["employer_pension_contribution"] + data["employer_ni_saved"]
+    )
+
+
+def test_pension_sacrifice_rejects_non_positive_employer_rate():
+    response = client.post(
+        "/api/pension-sacrifice",
+        json={"gross_income": 60000, "target_take_home": 40000, "employer_rate": 0},
+    )
+    assert response.status_code == 400
+
+
 def test_pension_growth_endpoint():
     response = client.post(
         "/api/pension-growth",

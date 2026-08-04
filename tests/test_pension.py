@@ -91,3 +91,39 @@ def test_solver_ceiling_is_pension_free_opt_out_figure():
 def test_solver_rejects_negative_target():
     with pytest.raises(ValueError):
         solve_sacrifice_for_target_take_home(40_000, -1)
+
+
+def test_employer_rate_override_applies_to_full_salary():
+    comparison = compare_with_sacrifice(60_000, 8_000, employer_rate=0.06)
+    assert comparison.employer_pension_contribution == pytest.approx(60_000 * 0.06)
+
+
+def test_employer_ni_saved_grows_with_sacrifice_size():
+    from finance_manager.employer_ni import calculate_employer_ni
+
+    small_sacrifice = compare_with_sacrifice(60_000, 1_000)
+    large_sacrifice = compare_with_sacrifice(60_000, 15_000)
+
+    assert small_sacrifice.employer_ni_saved == pytest.approx(
+        calculate_employer_ni(60_000) - calculate_employer_ni(59_000)
+    )
+    assert large_sacrifice.employer_ni_saved == pytest.approx(
+        calculate_employer_ni(60_000) - calculate_employer_ni(45_000)
+    )
+    assert large_sacrifice.employer_ni_saved > small_sacrifice.employer_ni_saved
+
+
+def test_employer_ni_saved_independent_of_employer_rate():
+    default_rate = compare_with_sacrifice(60_000, 8_000)
+    higher_rate = compare_with_sacrifice(60_000, 8_000, employer_rate=0.10)
+
+    assert default_rate.employer_ni_saved == pytest.approx(higher_rate.employer_ni_saved)
+    # but the contribution itself does differ
+    assert higher_rate.employer_pension_contribution > default_rate.employer_pension_contribution
+
+
+def test_employer_contribution_if_ni_matched_equals_contribution_plus_saved():
+    comparison = compare_with_sacrifice(60_000, 8_000, employer_rate=0.06)
+    assert comparison.employer_contribution_if_ni_matched == pytest.approx(
+        comparison.employer_pension_contribution + comparison.employer_ni_saved
+    )

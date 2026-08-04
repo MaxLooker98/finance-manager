@@ -28,7 +28,8 @@ finance-manager/
 ├── src/finance_manager/    # ALL business logic lives here (src-layout package)
 │   ├── tax.py                 # income tax (England/Wales/NI, 2026/27 bands)
 │   ├── ni.py                  # National Insurance
-│   ├── auto_enrolment.py      # statutory pension minimum (5% employee/3% employer)
+│   ├── auto_enrolment.py      # statutory pension minimum (5% employee/3% employer, or a custom employer_rate)
+│   ├── employer_ni.py         # employer secondary NI (15% above £5,000) — Sacrifice screen only
 │   ├── salary.py              # combines tax+NI(+pension) → take-home pay
 │   ├── pension.py             # salary sacrifice solver + before/after comparison
 │   ├── student_loan.py        # Plan 1/2/4/5 repayments
@@ -69,6 +70,17 @@ finance-manager/
    an Add Plan / removable-chip UI. Pension-type plans also show a dashed
    "net if withdrawn" line, using `pension_withdrawal.py` (25% tax-free,
    capped at the £268,275 Lump Sum Allowance, 75% taxed at marginal rate)
+8. **Employer NI on the Sacrifice screen** — `employer_ni.py` models
+   employer secondary Class 1 NI (15% flat above a £5,000 Secondary
+   Threshold, no upper-earnings split) purely to support the Sacrifice
+   planner: it shows what the employer saves in NI because sacrifice
+   reduces the gross pay their NI is calculated on, and what they could
+   contribute if they passed that saving back. `compare_with_sacrifice()`
+   also takes an optional `employer_rate` so users whose employer
+   contributes above the statutory 3% can reflect their real rate (as a %
+   of full salary, not just qualifying earnings). Scoped to the Sacrifice
+   screen only — the plain Take-Home Calculator still assumes the
+   statutory 3%, since employer NI never changes outside of sacrifice.
 
 ## Key domain rules (don't relitigate these without cause)
 
@@ -79,7 +91,13 @@ finance-manager/
   solver's "after" case; `calculate_take_home_pay_with_pension()` is the
   realistic default shown to users.
 - **Sacrifice replaces the statutory 5%, not additive to it.** Employer's
-  3% is constant regardless of sacrifice amount.
+  contribution (statutory 3%, or a custom `employer_rate` if given) is
+  constant regardless of sacrifice amount.
+- **Employer pension contributions never attract employer NI, at any
+  rate.** The only thing that changes an employer's NI bill is salary
+  sacrifice reducing gross pay — `employer_ni_saved` is purely a function
+  of the sacrifice amount, independent of `employer_rate`. Don't conflate
+  the two when extending this area.
 - **Student loan and NI share the same earnings basis** — both reduced by
   sacrifice, both unaffected by the net-pay 5% pension deduction.
 - **ISA contributions have no tax relief** — the calculation is simple
@@ -125,6 +143,10 @@ python -m finance_manager.main
 
 # Tests
 pytest -v
+
+# Single test file / single test
+pytest tests/test_tax.py -v
+pytest tests/test_tax.py::test_personal_allowance_tapers_above_100k -v
 ```
 
 ## Known gaps / natural next steps

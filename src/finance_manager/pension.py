@@ -33,6 +33,7 @@ from finance_manager.salary import (
     TakeHomeWithPensionResult,
 )
 from finance_manager.auto_enrolment import calculate_auto_enrolment
+from finance_manager.employer_ni import calculate_employer_ni
 
 
 @dataclass
@@ -73,22 +74,44 @@ class SacrificeComparison:
         """Your sacrifice (replacing the 5%) + employer's unchanged 3%."""
         return self.sacrifice_amount + self.employer_pension_contribution
 
+    @property
+    def employer_ni_saved(self) -> float:
+        """Employer NI saved because your sacrifice reduces the gross pay
+        their NI is calculated on. Independent of employer_pension_contribution
+        — this happens regardless of how much the employer chooses to
+        contribute to your pension."""
+        return calculate_employer_ni(self.original_gross_income) - calculate_employer_ni(
+            self.reduced_gross_income
+        )
+
+    @property
+    def employer_contribution_if_ni_matched(self) -> float:
+        """What the employer could contribute if they passed back 100% of
+        the NI they saved from your sacrifice, on top of what they already
+        contribute."""
+        return self.employer_pension_contribution + self.employer_ni_saved
+
 
 def compare_with_sacrifice(
     gross_income: float,
     sacrifice_amount: float,
     student_loan_plan: Optional[str] = None,
+    employer_rate: Optional[float] = None,
 ) -> SacrificeComparison:
     """Compare take-home pay with and without a given sacrifice amount.
 
     "Before" reflects the realistic default (standard auto-enrolment).
     "After" reflects sacrificing instead — which replaces your 5%
-    employee contribution, while the employer's 3% is carried over
-    unchanged.
+    employee contribution, while the employer's contribution is carried
+    over unchanged.
 
     student_loan_plan (optional): if given, student loan repayments
     are included in both scenarios, correctly smaller in "after" since
     sacrifice reduces the earnings they're assessed on.
+
+    employer_rate (optional): if your employer actually contributes more
+    than the statutory 3%, pass their real rate (as a % of your full gross
+    salary, e.g. 0.06 for 6%) here — see calculate_auto_enrolment().
     """
     if sacrifice_amount < 0:
         raise ValueError("sacrifice_amount cannot be negative")
@@ -99,7 +122,9 @@ def compare_with_sacrifice(
     after = calculate_take_home_pay(
         gross_income - sacrifice_amount, student_loan_plan=student_loan_plan
     )
-    employer_pension_contribution = calculate_auto_enrolment(gross_income).employer_contribution
+    employer_pension_contribution = calculate_auto_enrolment(
+        gross_income, employer_rate=employer_rate
+    ).employer_contribution
 
     return SacrificeComparison(
         original_gross_income=gross_income,

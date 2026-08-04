@@ -29,11 +29,12 @@ export function getTakeHome(grossIncome, studentLoanPlan) {
   })
 }
 
-export function getPensionSacrifice(grossIncome, targetTakeHome, studentLoanPlan) {
+export function getPensionSacrifice(grossIncome, targetTakeHome, studentLoanPlan, employerRate) {
   return postJSON('/api/pension-sacrifice', {
     gross_income: grossIncome,
     target_take_home: targetTakeHome,
     student_loan_plan: studentLoanPlan || null,
+    employer_rate: employerRate || null,
   })
 }
 

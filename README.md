@@ -9,6 +9,7 @@ A UK personal finance toolkit, built iteratively:
 - **Auto-enrolment (done):** the statutory workplace pension minimum (5% you, 3% employer, on qualifying earnings £6,240–£50,270) is built into both the standard calculator and the sacrifice planner — see below
 - **Student loans (done):** optional Plan 1/2/4/5 repayments (9% above your plan's threshold), correctly reduced by salary sacrifice since it lowers your contractual pay — see below
 - **ISA vs pension (done):** compare growth of an ISA contribution against pension sacrifice for the same target take-home pay, including the pension withdrawal tax an ISA never has to pay — see below
+- **Employer NI savings (done):** the sacrifice planner supports a custom employer contribution rate above the statutory 3%, and shows what your employer saves in NI from your sacrifice and what they could pass back — see below
 
 Rates used: England / Wales / Northern Ireland, 2026/27 tax year.
 
@@ -19,6 +20,7 @@ finance-manager/
 ├── src/finance_manager/   # the actual package
 │   ├── tax.py             # income tax
 │   ├── ni.py               # National Insurance
+│   ├── employer_ni.py      # employer secondary NI (sacrifice planner only)
 │   ├── salary.py           # combines tax + NI into take-home pay
 │   ├── pension.py          # pension salary sacrifice solver
 │   ├── pension_growth.py   # growth projection engine (pure data, no rendering)
@@ -92,6 +94,31 @@ One thing worth understanding, not just accepting: for the *same* hit to
 your take-home pay, salary sacrifice moves more money into your pension
 than the standard 5% would, because sacrifice gets relief on both tax and
 NI (~28% combined) versus tax only (~20%) for the standard contribution.
+
+## Employer NI savings (pension sacrifice planner)
+
+If your employer actually contributes more than the statutory 3%, tick
+"My employer contributes more than 3%" on the sacrifice planner and enter
+their real rate — as a % of your **full salary**, since that's how real
+"employer matches X%" offers are usually quoted (not the £6,240–£50,270
+qualifying-earnings band the statutory minimum uses).
+
+Separately, the planner now shows what your **employer** saves by you
+sacrificing. Employer secondary Class 1 NI is 15% on earnings above a
+£5,000/year threshold — with no reduced band at higher earnings, unlike
+your own NI. Because sacrifice lowers your contractual gross pay, your
+employer's NI bill drops too, on exactly the sacrificed amount. This is
+implemented in `employer_ni.py` and is completely independent of whatever
+rate your employer contributes at — a company contributing exactly 3%
+saves just as much employer NI from your sacrifice as one contributing
+10% would.
+
+Some employers pass some or all of that saving back into your pension (an
+"NI rebate" scheme) — the planner shows what that would look like as an
+extra employer contribution, so you have a concrete number to ask about.
+This only applies to the sacrifice planner: outside of sacrifice, nothing
+reduces your gross pay, so there's no employer NI saving to show on the
+plain take-home calculator.
 
 ## Student loans
 

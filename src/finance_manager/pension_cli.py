@@ -47,12 +47,31 @@ def _ask_student_loan_plan():
         print(f"Please enter one of: {', '.join(UNDERGRADUATE_PLANS)}")
 
 
+def _ask_employer_rate():
+    custom = input("Does your employer contribute more than the statutory 3%? (y/n): ").strip().lower()
+    if not custom.startswith("y"):
+        return None
+
+    while True:
+        raw = input("Employer contribution (% of your full gross salary): ").strip().replace("%", "")
+        try:
+            pct = float(raw)
+        except ValueError:
+            print("Please enter a number, e.g. 6\n")
+            continue
+        if pct <= 0:
+            print("Please enter a number greater than 0.\n")
+            continue
+        return pct / 100
+
+
 def run_pension_planner() -> None:
     print("=== Pension Salary Sacrifice Planner ===\n")
 
     gross_income = _read_float("Enter your current gross annual salary: ")
     target_take_home = _read_float("Enter your desired (target) take-home pay: ")
     student_loan_plan = _ask_student_loan_plan()
+    employer_rate = _ask_employer_rate()
 
     try:
         sacrifice = solve_sacrifice_for_target_take_home(
@@ -62,7 +81,13 @@ def run_pension_planner() -> None:
         print(f"\n{e}\n")
         return
 
-    comparison = compare_with_sacrifice(gross_income, sacrifice, student_loan_plan=student_loan_plan)
+    try:
+        comparison = compare_with_sacrifice(
+            gross_income, sacrifice, student_loan_plan=student_loan_plan, employer_rate=employer_rate
+        )
+    except ValueError as e:
+        print(f"\n{e}\n")
+        return
 
     print()
     print(f"Required pension sacrifice:  {format_currency(sacrifice)} per year")
@@ -86,6 +111,10 @@ def run_pension_planner() -> None:
           f"{format_currency(sacrifice):>15}")
     print(f"{'Employer contribution':25}{format_currency(comparison.employer_pension_contribution):>15}"
           f"{format_currency(comparison.employer_pension_contribution):>15}")
+    print(f"{'Employer NI saved':25}{format_currency(0):>15}"
+          f"{format_currency(comparison.employer_ni_saved):>15}")
+    print(f"{'Employer could contribute':25}{format_currency(comparison.employer_pension_contribution):>15}"
+          f"{format_currency(comparison.employer_contribution_if_ni_matched):>15}")
     print(f"{'Total into pension':25}{format_currency(comparison.before_total_pension_contribution):>15}"
           f"{format_currency(comparison.after_total_pension_contribution):>15}")
     print()
