@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { getPensionSacrifice, STUDENT_LOAN_PLANS } from '../api.js'
+import { getPensionSacrifice, STUDENT_LOAN_PLANS, STUDENT_LOAN_PLAN_LABELS } from '../api.js'
 
 function formatCurrency(amount) {
   return new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(amount)
@@ -104,7 +104,7 @@ export default function PensionSacrifice() {
             >
               {STUDENT_LOAN_PLANS.map((plan) => (
                 <option key={plan} value={plan}>
-                  {plan.replace('_', ' ').replace(/^\w/, (c) => c.toUpperCase())}
+                  {STUDENT_LOAN_PLAN_LABELS[plan]}
                 </option>
               ))}
             </select>
@@ -155,8 +155,8 @@ export default function PensionSacrifice() {
             <thead>
               <tr>
                 <th></th>
-                <th>Before</th>
-                <th>After</th>
+                <th>Normal</th>
+                <th>Sacrificed</th>
               </tr>
             </thead>
             <tbody>
@@ -208,8 +208,8 @@ export default function PensionSacrifice() {
             <thead>
               <tr>
                 <th>Pension contribution</th>
-                <th>Before</th>
-                <th>After</th>
+                <th>Normal</th>
+                <th>Sacrificed</th>
               </tr>
             </thead>
             <tbody>

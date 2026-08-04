@@ -22,6 +22,13 @@ async function postJSON(path, body) {
 
 export const STUDENT_LOAN_PLANS = ['plan_1', 'plan_2', 'plan_4', 'plan_5']
 
+export const STUDENT_LOAN_PLAN_LABELS = {
+  plan_1: 'Plan 1 (Started Uni 1998–2011)',
+  plan_2: 'Plan 2 (Started Uni 2012–2022)',
+  plan_4: 'Plan 4 (Started Uni in Scotland from 1998)',
+  plan_5: 'Plan 5 (Started Uni 2023 onwards)',
+}
+
 export function getTakeHome(grossIncome, studentLoanPlan) {
   return postJSON('/api/take-home', {
     gross_income: grossIncome,

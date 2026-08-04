@@ -236,8 +236,9 @@ def pension_growth(payload: GrowthRequest) -> Dict[str, list]:
 # The "big differentiator" against an ISA: pension withdrawals are taxed
 # (25% tax-free, 75% at your marginal rate), ISA withdrawals never are.
 # Takes a whole series of pot values (e.g. one per year of a growth
-# projection) so the frontend can chart "net if withdrawn" alongside the
-# raw growing balance, not just a single final figure.
+# projection) and returns the tax breakdown for each. Not currently called
+# by the frontend (the growth projector chart shows plain accumulated
+# balance only) — kept for CLI/API use and any future withdrawal-tax UI.
 
 class WithdrawalSeriesRequest(BaseModel):
     pot_values: list[float]

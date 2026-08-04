@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { getTakeHome, STUDENT_LOAN_PLANS } from '../api.js'
+import { getTakeHome, STUDENT_LOAN_PLANS, STUDENT_LOAN_PLAN_LABELS } from '../api.js'
 
 function formatCurrency(amount) {
   return new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(amount)
@@ -70,7 +70,7 @@ export default function TakeHomeCalculator() {
             >
               {STUDENT_LOAN_PLANS.map((plan) => (
                 <option key={plan} value={plan}>
-                  {plan.replace('_', ' ').replace(/^\w/, (c) => c.toUpperCase())}
+                  {STUDENT_LOAN_PLAN_LABELS[plan]}
                 </option>
               ))}
             </select>
