@@ -67,9 +67,11 @@ finance-manager/
    not yet implemented
 7. **ISA vs pension** — the growth projector supports adding multiple named
    "plans" (Sacrificed / Non-Sacrificed / ISA) that overlay on one chart via
-   an Add Plan / removable-chip UI. Pension-type plans also show a dashed
-   "net if withdrawn" line, using `pension_withdrawal.py` (25% tax-free,
-   capped at the £268,275 Lump Sum Allowance, 75% taxed at marginal rate)
+   an Add Plan / removable-chip UI. The chart plots plain accumulated
+   balance only — no withdrawal tax modeled here at all (that's
+   `pension_withdrawal.py`'s job, used by the CLI's own growth projector
+   and by `/api/pension-withdrawal-series`, both untouched — this chart
+   just doesn't call them)
 8. **Employer NI on the Sacrifice screen** — `employer_ni.py` models
    employer secondary Class 1 NI (15% flat above a £5,000 Secondary
    Threshold, no upper-earnings split) purely to support the Sacrifice

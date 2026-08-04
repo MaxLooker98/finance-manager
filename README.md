@@ -163,9 +163,9 @@ between your normal take-home and that target (`isa.py` — no tax
 relief means no complex maths, just subtraction). The pension route
 reuses the existing sacrifice solver. For the same £ given up in
 take-home pay, you'll generally see the pension route accumulate
-noticeably more — but the growth projector's dashed "net if withdrawn"
-line (see below) shows what's actually left after the withdrawal tax
-bites, which narrows that gap.
+noticeably more — but withdrawal tax (below) eventually narrows that
+gap; the CLI's growth projector can show exactly what's left after it
+bites.
 
 **Pension withdrawal tax** (`pension_withdrawal.py`): 25% of a pension
 pot can be withdrawn completely tax-free (capped at the Lump Sum
@@ -206,10 +206,9 @@ type (Sacrificed, Non-Sacrificed, or ISA), and contribution. Every added plan
 appears as a removable chip and a line on the same chart, so you can freely
 overlay, say, a Sacrificed pension against an ISA targeting the same
 take-home pay, and remove any one of them without resetting the others.
-Pension-type plans (Sacrificed/Non-Sacrificed) also get a second, dashed line
-showing "net if withdrawn" — the same pot value after the 25% tax-free lump
-sum and tax on the rest — so the withdrawal tax hit is visible directly on
-the chart, not just in the summary table underneath it.
+The website chart plots plain accumulated balance only — no withdrawal
+tax modeled on it; that comparison lives in the CLI (see above) and in
+`pension_withdrawal.py` directly.
 
 **Design note:** the maths (`pension_growth.py`) is kept completely separate
 from how it's displayed (`charts.py`, `pension_growth_cli.py`). The

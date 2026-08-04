@@ -9,7 +9,7 @@ import {
   Tooltip,
   Legend,
 } from 'recharts'
-import { getPensionGrowth, getPensionWithdrawalSeries } from '../api.js'
+import { getPensionGrowth } from '../api.js'
 
 const LINE_COLORS = ['#2f6f4f', '#d97706', '#2563eb', '#dc2626', '#7c3aed', '#0891b2', '#be185d']
 
@@ -25,23 +25,19 @@ function formatCurrency(amount) {
 }
 
 // Merges however many plans are added into one recharts-friendly array.
-// Pension-type plans contribute TWO series (gross balance + net if
-// withdrawn that year); ISA plans contribute just one, since ISA
-// withdrawals are never taxed — gross and net are the same thing.
+// X-axis values are real calendar years, starting from this year.
 function buildChartData(plans) {
   if (plans.length === 0) return []
 
+  const currentYear = new Date().getFullYear()
   const maxYears = Math.max(...plans.map((plan) => plan.records.length))
   const rows = []
 
   for (let i = 0; i < maxYears; i++) {
-    const row = { year: i + 1 }
+    const row = { year: currentYear + i }
     for (const plan of plans) {
       if (plan.records[i]) {
         row[plan.name] = plan.records[i].end_balance
-      }
-      if (plan.type === 'pension' && plan.netSeries && plan.netSeries[i]) {
-        row[`${plan.name} (net if withdrawn)`] = plan.netSeries[i].net_amount
       }
     }
     rows.push(row)
@@ -63,7 +59,6 @@ export default function GrowthProjector() {
   const [isaType, setIsaType] = useState('stocks_isa') // 'cash_isa' | 'stocks_isa', cosmetic only
   const [growthRatePct, setGrowthRatePct] = useState('')
   const [years, setYears] = useState('')
-  const [withdrawalYears, setWithdrawalYears] = useState('20')
 
   // Plans that have actually been added and are shown on the chart
   const [plans, setPlans] = useState([])
@@ -86,7 +81,6 @@ export default function GrowthProjector() {
     const parsedRate = parseFloat(growthRatePct)
     const parsedYears = parseInt(years, 10)
     const isIsa = planType === 'isa'
-    const isPension = !isIsa
 
     if (Number.isNaN(parsedRate)) {
       setError('Please enter a growth rate, e.g. 5')
@@ -153,16 +147,9 @@ export default function GrowthProjector() {
       const records = data[name]
       const color = LINE_COLORS[plans.length % LINE_COLORS.length]
 
-      let netSeries = null
-      if (isPension) {
-        const potValues = records.map((r) => r.end_balance)
-        const parsedWithdrawalYears = parseInt(withdrawalYears, 10) || 1
-        netSeries = await getPensionWithdrawalSeries(potValues, parsedWithdrawalYears)
-      }
-
       setPlans((prev) => [
         ...prev,
-        { id: nextPlanId++, name, color, type: isIsa ? 'isa' : 'pension', records, netSeries },
+        { id: nextPlanId++, name, color, type: isIsa ? 'isa' : 'pension', records },
       ])
       setPlanName('') // clear the name field so the next plan needs a fresh one
     } catch (err) {
@@ -182,11 +169,17 @@ export default function GrowthProjector() {
     <section className="card">
       <h2>Pension Growth Projector</h2>
       <p className="card-subtitle">
-        Add Sacrificed, Non-Sacrificed, or ISA plans to overlay them on the same chart. Pension plans show a dashed
-        "net if withdrawn" line too — the tax-free 25% plus tax on the rest, which an ISA never has to pay.
+        Add Sacrificed, Non-Sacrificed, or ISA plans to overlay them on the same chart.
       </p>
 
       <form onSubmit={handleAddPlan}>
+        <label htmlFor="plan-type">Plan type</label>
+        <select id="plan-type" value={planType} onChange={(e) => setPlanType(e.target.value)}>
+          <option value="sacrificed">Sacrificed pension — contribution below is the full total</option>
+          <option value="non_sacrificed">Non-Sacrificed pension — auto-add the statutory 8% baseline</option>
+          <option value="isa">ISA — contribution worked out from a target take-home pay</option>
+        </select>
+
         <label htmlFor="plan-name">Plan name (optional)</label>
         <input
           id="plan-name"
@@ -206,13 +199,6 @@ export default function GrowthProjector() {
           onChange={(e) => setStartingBalance(e.target.value)}
           placeholder="e.g. 20000"
         />
-
-        <label htmlFor="plan-type">Plan type</label>
-        <select id="plan-type" value={planType} onChange={(e) => setPlanType(e.target.value)}>
-          <option value="sacrificed">Sacrificed pension — contribution below is the full total</option>
-          <option value="non_sacrificed">Non-Sacrificed pension — auto-add the statutory 8% baseline</option>
-          <option value="isa">ISA — contribution worked out from a target take-home pay</option>
-        </select>
 
         {planType === 'isa' ? (
           <>
@@ -270,20 +256,10 @@ export default function GrowthProjector() {
               id="contribution-amount"
               type="number"
               min="0"
-              step="100"
+              step="1"
               value={contributionAmount}
               onChange={(e) => setContributionAmount(e.target.value)}
               placeholder="e.g. 5000"
-            />
-
-            <label htmlFor="withdrawal-years">Spread pension withdrawal over how many years? (for tax)</label>
-            <input
-              id="withdrawal-years"
-              type="number"
-              min="1"
-              value={withdrawalYears}
-              onChange={(e) => setWithdrawalYears(e.target.value)}
-              placeholder="e.g. 20"
             />
           </>
         )}
@@ -338,55 +314,16 @@ export default function GrowthProjector() {
             <tbody>
               {plans.map((plan) => {
                 const finalGross = plan.records[plan.records.length - 1]?.end_balance ?? 0
-                const finalNet = plan.type === 'pension'
-                  ? plan.netSeries?.[plan.netSeries.length - 1]?.net_amount ?? finalGross
-                  : finalGross
 
                 return (
                   <tr key={plan.id}>
                     <td>{plan.name}</td>
-                    <td>
-                      Final: {formatCurrency(finalGross)}
-                      {plan.type === 'pension' && (
-                        <>
-                          {' '}&middot; net if withdrawn: <strong>{formatCurrency(finalNet)}</strong>
-                        </>
-                      )}
-                    </td>
+                    <td>Final: {formatCurrency(finalGross)}</td>
                   </tr>
                 )
               })}
             </tbody>
           </table>
-
-          {plans.some((p) => p.type === 'pension') && (
-            <table className="results-table comparison-table">
-              <thead>
-                <tr>
-                  <th>Pension withdrawal breakdown (final year)</th>
-                  <th>Tax-free (25%)</th>
-                  <th>Taxable</th>
-                  <th>Tax paid</th>
-                </tr>
-              </thead>
-              <tbody>
-                {plans
-                  .filter((p) => p.type === 'pension')
-                  .map((plan) => {
-                    const last = plan.netSeries?.[plan.netSeries.length - 1]
-                    if (!last) return null
-                    return (
-                      <tr key={plan.id}>
-                        <td>{plan.name}</td>
-                        <td>{formatCurrency(last.tax_free_lump_sum)}</td>
-                        <td>{formatCurrency(last.taxable_amount)}</td>
-                        <td>{formatCurrency(last.total_tax)}</td>
-                      </tr>
-                    )
-                  })}
-              </tbody>
-            </table>
-          )}
 
           <div className="chart-wrapper">
             <ResponsiveContainer width="100%" height={340}>
@@ -406,19 +343,6 @@ export default function GrowthProjector() {
                     dot={false}
                   />
                 ))}
-                {plans
-                  .filter((plan) => plan.type === 'pension')
-                  .map((plan) => (
-                    <Line
-                      key={`${plan.id}-net`}
-                      type="monotone"
-                      dataKey={`${plan.name} (net if withdrawn)`}
-                      stroke={plan.color}
-                      strokeWidth={2}
-                      strokeDasharray="5 5"
-                      dot={false}
-                    />
-                  ))}
               </LineChart>
             </ResponsiveContainer>
           </div>

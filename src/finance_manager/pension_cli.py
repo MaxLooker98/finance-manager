@@ -93,7 +93,7 @@ def run_pension_planner() -> None:
     print(f"Required pension sacrifice:  {format_currency(sacrifice)} per year")
     print(f"New reduced gross salary:    {format_currency(comparison.reduced_gross_income)}")
     print()
-    print(f"{'':25}{'Before':>15}{'After':>15}")
+    print(f"{'':25}{'Normal':>15}{'Sacrificed':>15}")
     print(f"{'Gross salary':25}{format_currency(comparison.original_gross_income):>15}"
           f"{format_currency(comparison.reduced_gross_income):>15}")
     print(f"{'Income tax':25}{format_currency(comparison.before.income_tax):>15}"
@@ -106,7 +106,7 @@ def run_pension_planner() -> None:
     print(f"{'Take-home pay':25}{format_currency(comparison.before.take_home_pay):>15}"
           f"{format_currency(comparison.after.take_home_pay):>15}")
     print()
-    print(f"{'':25}{'Before':>15}{'After':>15}")
+    print(f"{'':25}{'Normal':>15}{'Sacrificed':>15}")
     print(f"{'Your contribution':25}{format_currency(comparison.before.employee_pension_contribution):>15}"
           f"{format_currency(sacrifice):>15}")
     print(f"{'Employer contribution':25}{format_currency(comparison.employer_pension_contribution):>15}"
