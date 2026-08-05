@@ -25,6 +25,7 @@ def test_resolve_sacrificed_plan_matches_pension_module():
     assert plan.employer_contribution == pytest.approx(comparison.employer_pension_contribution)
     assert plan.tax_paid == pytest.approx(comparison.after.income_tax)
     assert plan.tax_avoided == pytest.approx(comparison.tax_saved + comparison.ni_saved)
+    assert plan.student_loan_saved == pytest.approx(comparison.student_loan_saved)
     assert plan.take_home_pay == pytest.approx(comparison.after.take_home_pay)
     assert plan.annual_contribution == pytest.approx(comparison.after_total_pension_contribution)
     assert plan.leverage_ratio == pytest.approx(
@@ -51,6 +52,8 @@ def test_resolve_sacrificed_plan_honours_employer_rate_and_student_loan():
     assert plan.employer_contribution == pytest.approx(60_000 * 0.06)
     assert plan.employer_contribution == pytest.approx(comparison.employer_pension_contribution)
     assert plan.take_home_pay == pytest.approx(comparison.after.take_home_pay)
+    assert plan.student_loan_saved == pytest.approx(comparison.student_loan_saved)
+    assert plan.student_loan_saved > 0  # sacrifice reduces the earnings basis student loan is assessed on
 
 
 def test_resolve_sacrificed_plan_zero_reduction_gives_none_ratio():
@@ -75,6 +78,7 @@ def test_resolve_non_sacrificed_plan_is_baseline_only():
     assert plan.employer_contribution == pytest.approx(baseline.employer_pension_contribution)
     assert plan.tax_paid == pytest.approx(baseline.income_tax)
     assert plan.tax_avoided == 0.0
+    assert plan.student_loan_saved == 0.0
     assert plan.take_home_pay == pytest.approx(baseline.take_home_pay)
     assert plan.leverage_ratio is None
 
@@ -111,6 +115,7 @@ def test_resolve_isa_plan_matches_isa_module():
     assert plan.employer_contribution == 0.0
     assert plan.take_home_pay == pytest.approx(target_take_home)
     assert plan.tax_avoided == 0.0
+    assert plan.student_loan_saved == 0.0
     assert plan.leverage_ratio == pytest.approx(1.0)
     assert plan.annual_contribution == pytest.approx(isa_result.isa_contribution)
 

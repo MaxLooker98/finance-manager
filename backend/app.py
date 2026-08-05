@@ -218,6 +218,7 @@ class PlanBreakdownOut(BaseModel):
     employer_contribution: float
     tax_paid: float
     tax_avoided: float
+    student_loan_saved: float
     take_home_pay: float
     leverage_ratio: float | None
 
@@ -331,6 +332,7 @@ def pension_growth(payload: GrowthRequest) -> GrowthResponse:
                 employer_contribution=plan.employer_contribution,
                 tax_paid=plan.tax_paid,
                 tax_avoided=plan.tax_avoided,
+                student_loan_saved=plan.student_loan_saved,
                 take_home_pay=plan.take_home_pay,
                 leverage_ratio=plan.leverage_ratio,
             )
