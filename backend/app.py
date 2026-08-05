@@ -14,7 +14,7 @@ that FastAPI generates automatically — useful for testing endpoints
 without the frontend at all.
 """
 
-from typing import Dict
+from typing import Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -26,9 +26,17 @@ from finance_manager.pension import (
     solve_sacrifice_for_target_take_home,
 )
 from finance_manager.pension_growth import compare_growth_scenarios, projection_to_dicts
-from finance_manager.auto_enrolment import calculate_auto_enrolment
-from finance_manager.isa import calculate_isa_contribution_for_target_take_home
-from finance_manager.pension_withdrawal import calculate_pension_withdrawal_series
+from finance_manager.pension_withdrawal import (
+    calculate_pension_withdrawal_series,
+    estimate_retirement_income,
+)
+from finance_manager.plan_contribution import (
+    PlanContribution,
+    resolve_sacrificed_plan,
+    resolve_non_sacrificed_plan,
+    resolve_isa_plan,
+)
+from finance_manager.withdrawal_suggestions import suggestions_for_plan
 
 app = FastAPI(title="Finance Manager API")
 
@@ -56,6 +64,7 @@ def health() -> dict:
 class TakeHomeRequest(BaseModel):
     gross_income: float
     student_loan_plan: str | None = None  # "plan_1", "plan_2", "plan_4", "plan_5", or None
+    employer_rate: float | None = None  # e.g. 0.06 for 6% of full gross salary
 
 
 class TakeHomeResponse(BaseModel):
@@ -77,7 +86,9 @@ def take_home(payload: TakeHomeRequest) -> TakeHomeResponse:
 
     try:
         result = calculate_take_home_pay_with_pension(
-            payload.gross_income, student_loan_plan=payload.student_loan_plan
+            payload.gross_income,
+            student_loan_plan=payload.student_loan_plan,
+            employer_rate=payload.employer_rate,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -170,31 +181,78 @@ def pension_sacrifice(payload: SacrificeRequest) -> SacrificeResponse:
 
 
 # --- Pension growth projections ----------------------------------------------
-# For a "non_sacrificed" plan, the statutory 8% baseline (5% employee + 3%
-# employer, based on gross_income) is automatically added to every
-# contribution amount. For a "sacrificed" plan, contributions are used
-# exactly as given. For an "isa" plan, contributions are IGNORED — the
-# real contribution is computed server-side from gross_income and
-# target_take_home (an ISA contribution is just the gap between your
-# normal take-home and the target, since ISAs get no tax relief).
+# For a "non_sacrificed" plan, each contribution value sent is treated as an
+# extra voluntary contribution on top of the statutory (or custom-rate)
+# auto-enrolment baseline. For a "sacrificed" plan WITH a target_take_home,
+# the required sacrifice is solved for exactly like the Pension Sacrifice
+# Planner (contributions dict values are ignored, only used for labels); a
+# "sacrificed" plan WITHOUT a target_take_home falls back to the original
+# behaviour, using the literal contribution values as-is (no breakdown is
+# computed in that case — kept for backward compatibility with any caller
+# that still sends a raw £ contribution). For an "isa" plan, contributions
+# are IGNORED — the real amount is computed server-side from gross_income
+# and target_take_home.
+#
+# Alongside each plan's yearly projection, this also returns a breakdown
+# (self/employer contribution, tax paid/avoided, take-home pay, leverage
+# ratio), an estimate of annual retirement income if the final pot were
+# drawn down evenly over `drawdown_years`, and rule-of-thumb tax tips —
+# computed here (not a separate endpoint) since the final pot value is
+# already known at this point, avoiding a second round trip.
 
 class GrowthRequest(BaseModel):
     starting_balance: float
-    contributions: Dict[str, float]   # e.g. {"£5,000/yr": 5000}. Ignored for plan_type "isa".
+    contributions: Dict[str, float]   # e.g. {"£5,000/yr": 5000}. Ignored for "isa" and "sacrificed"-with-target.
     growth_rate_pct: float            # e.g. 5 for 5%
     years: int
     plan_type: str = "sacrificed"     # "sacrificed" | "non_sacrificed" | "isa"
-    gross_income: float | None = None       # required for "non_sacrificed" and "isa"
-    target_take_home: float | None = None   # required for "isa"
-    student_loan_plan: str | None = None    # optional, used for "isa"
+    gross_income: float | None = None       # required for "non_sacrificed", "isa", and "sacrificed"-with-target
+    target_take_home: float | None = None   # required for "isa"; opts a "sacrificed" plan into solving
+    student_loan_plan: str | None = None
+    employer_rate: float | None = None      # e.g. 0.06 for 6% of full gross salary; ignored for "isa"
+    drawdown_years: int = 20                # retirement drawdown horizon used for the retirement estimate
 
 
-@app.post("/api/pension-growth")
-def pension_growth(payload: GrowthRequest) -> Dict[str, list]:
+class PlanBreakdownOut(BaseModel):
+    self_contribution: float
+    employer_contribution: float
+    tax_paid: float
+    tax_avoided: float
+    take_home_pay: float
+    leverage_ratio: float | None
+
+
+class RetirementIncomeOut(BaseModel):
+    final_pot: float
+    withdrawal_years: int
+    is_tax_free: bool
+    tax_free_lump_sum: float
+    total_tax: float
+    net_amount: float
+    annual_income: float
+    effective_withdrawal_tax_rate: float
+
+
+class GrowthPlanResult(BaseModel):
+    records: list
+    breakdown: PlanBreakdownOut | None = None
+    retirement: RetirementIncomeOut | None = None
+    suggestions: List[str] = []
+
+
+class GrowthResponse(BaseModel):
+    plans: Dict[str, GrowthPlanResult]
+
+
+@app.post("/api/pension-growth", response_model=GrowthResponse)
+def pension_growth(payload: GrowthRequest) -> GrowthResponse:
     if payload.years < 0:
         raise HTTPException(status_code=400, detail="years cannot be negative")
+    if payload.drawdown_years < 1:
+        raise HTTPException(status_code=400, detail="drawdown_years must be at least 1")
 
     contributions = dict(payload.contributions)
+    per_label_breakdown: Dict[str, Optional[PlanContribution]] = {label: None for label in contributions}
 
     if payload.plan_type == "non_sacrificed":
         if payload.gross_income is None:
@@ -202,8 +260,15 @@ def pension_growth(payload: GrowthRequest) -> Dict[str, list]:
                 status_code=400,
                 detail="gross_income is required when plan_type is 'non_sacrificed'",
             )
-        baseline = calculate_auto_enrolment(payload.gross_income).total_contribution
-        contributions = {label: amount + baseline for label, amount in contributions.items()}
+        for label, extra in contributions.items():
+            plan = resolve_non_sacrificed_plan(
+                payload.gross_income,
+                extra_voluntary_contribution=extra,
+                student_loan_plan=payload.student_loan_plan,
+                employer_rate=payload.employer_rate,
+            )
+            per_label_breakdown[label] = plan
+            contributions[label] = plan.annual_contribution
 
     elif payload.plan_type == "isa":
         if payload.gross_income is None or payload.target_take_home is None:
@@ -212,7 +277,7 @@ def pension_growth(payload: GrowthRequest) -> Dict[str, list]:
                 detail="gross_income and target_take_home are required when plan_type is 'isa'",
             )
         try:
-            isa_result = calculate_isa_contribution_for_target_take_home(
+            plan = resolve_isa_plan(
                 payload.gross_income,
                 payload.target_take_home,
                 student_loan_plan=payload.student_loan_plan,
@@ -221,7 +286,31 @@ def pension_growth(payload: GrowthRequest) -> Dict[str, list]:
             raise HTTPException(status_code=400, detail=str(e))
         # replace whatever contribution values were sent — the real amount
         # is computed here, contributions dict is only used for its label(s)
-        contributions = {label: isa_result.isa_contribution for label in contributions}
+        for label in contributions:
+            per_label_breakdown[label] = plan
+            contributions[label] = plan.annual_contribution
+
+    elif payload.plan_type == "sacrificed" and payload.target_take_home is not None:
+        if payload.gross_income is None:
+            raise HTTPException(
+                status_code=400,
+                detail="gross_income is required when target_take_home is given for a 'sacrificed' plan",
+            )
+        try:
+            plan = resolve_sacrificed_plan(
+                payload.gross_income,
+                payload.target_take_home,
+                student_loan_plan=payload.student_loan_plan,
+                employer_rate=payload.employer_rate,
+            )
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        for label in contributions:
+            per_label_breakdown[label] = plan
+            contributions[label] = plan.annual_contribution
+
+    # else: legacy "sacrificed" path with no target_take_home — contributions
+    # are used exactly as given, no breakdown/retirement/suggestions produced.
 
     scenarios = compare_growth_scenarios(
         starting_balance=payload.starting_balance,
@@ -229,7 +318,49 @@ def pension_growth(payload: GrowthRequest) -> Dict[str, list]:
         annual_growth_rate=payload.growth_rate_pct / 100,
         years=payload.years,
     )
-    return {label: projection_to_dicts(records) for label, records in scenarios.items()}
+
+    plans: Dict[str, GrowthPlanResult] = {}
+    for label, records in scenarios.items():
+        plan = per_label_breakdown.get(label)
+        breakdown_out = retirement_out = None
+        suggestions: List[str] = []
+
+        if plan is not None:
+            breakdown_out = PlanBreakdownOut(
+                self_contribution=plan.self_contribution,
+                employer_contribution=plan.employer_contribution,
+                tax_paid=plan.tax_paid,
+                tax_avoided=plan.tax_avoided,
+                take_home_pay=plan.take_home_pay,
+                leverage_ratio=plan.leverage_ratio,
+            )
+            final_pot = records[-1].end_balance if records else payload.starting_balance
+            try:
+                retirement = estimate_retirement_income(
+                    final_pot, payload.drawdown_years, is_isa=(payload.plan_type == "isa")
+                )
+            except ValueError as e:
+                raise HTTPException(status_code=400, detail=str(e))
+            retirement_out = RetirementIncomeOut(
+                final_pot=retirement.final_pot,
+                withdrawal_years=retirement.withdrawal_years,
+                is_tax_free=retirement.is_tax_free,
+                tax_free_lump_sum=retirement.tax_free_lump_sum,
+                total_tax=retirement.total_tax,
+                net_amount=retirement.net_amount,
+                annual_income=retirement.annual_income,
+                effective_withdrawal_tax_rate=retirement.effective_withdrawal_tax_rate,
+            )
+            suggestions = suggestions_for_plan(payload.plan_type, retirement)
+
+        plans[label] = GrowthPlanResult(
+            records=projection_to_dicts(records),
+            breakdown=breakdown_out,
+            retirement=retirement_out,
+            suggestions=suggestions,
+        )
+
+    return GrowthResponse(plans=plans)
 
 
 # --- Pension withdrawal tax ---------------------------------------------------
