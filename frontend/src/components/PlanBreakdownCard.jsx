@@ -84,7 +84,7 @@ export default function PlanBreakdownCard({ plan }) {
       <table className="results-table breakdown-table">
         <tbody>
           <tr>
-            <td>Your contribution</td>
+            <td>{plan.planType === 'sacrificed' ? 'Salary sacrificed' : 'Your contribution'}</td>
             <td>{formatCurrency(breakdown.self_contribution)}</td>
           </tr>
           <tr>
@@ -96,9 +96,15 @@ export default function PlanBreakdownCard({ plan }) {
             <td>{formatCurrency(breakdown.tax_paid)}</td>
           </tr>
           <tr>
-            <td>Tax avoided</td>
+            <td>Tax + NI saved /year</td>
             <td>{formatCurrency(breakdown.tax_avoided)}</td>
           </tr>
+          {breakdown.student_loan_saved > 0 && (
+            <tr>
+              <td>Student loan saved /year</td>
+              <td>{formatCurrency(breakdown.student_loan_saved)}</td>
+            </tr>
+          )}
           <tr className="highlight">
             <td>Take-home pay</td>
             <td>{formatCurrency(breakdown.take_home_pay)}</td>

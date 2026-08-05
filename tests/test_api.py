@@ -167,6 +167,56 @@ def test_pension_growth_sacrificed_with_target_take_home_produces_breakdown():
     assert plan["retirement"]["withdrawal_years"] == 20  # default drawdown_years
 
 
+def test_pension_growth_sacrificed_student_loan_saved():
+    response = client.post(
+        "/api/pension-growth",
+        json={
+            "starting_balance": 0,
+            "contributions": {"scenario": 0},
+            "growth_rate_pct": 5,
+            "years": 10,
+            "plan_type": "sacrificed",
+            "gross_income": 60000,
+            "target_take_home": 40000,
+            "student_loan_plan": "plan_2",
+        },
+    )
+    assert response.status_code == 200
+    breakdown = response.json()["plans"]["scenario"]["breakdown"]
+    assert breakdown["student_loan_saved"] > 0
+
+
+def test_pension_growth_non_sacrificed_and_isa_have_no_student_loan_saved():
+    non_sacrificed = client.post(
+        "/api/pension-growth",
+        json={
+            "starting_balance": 0,
+            "contributions": {"scenario": 0},
+            "growth_rate_pct": 5,
+            "years": 5,
+            "plan_type": "non_sacrificed",
+            "gross_income": 45000,
+            "student_loan_plan": "plan_2",
+        },
+    ).json()["plans"]["scenario"]["breakdown"]
+    assert non_sacrificed["student_loan_saved"] == 0.0
+
+    isa = client.post(
+        "/api/pension-growth",
+        json={
+            "starting_balance": 0,
+            "contributions": {"scenario": 0},
+            "growth_rate_pct": 5,
+            "years": 5,
+            "plan_type": "isa",
+            "gross_income": 45000,
+            "target_take_home": 32000,
+            "student_loan_plan": "plan_2",
+        },
+    ).json()["plans"]["scenario"]["breakdown"]
+    assert isa["student_loan_saved"] == 0.0
+
+
 def test_pension_growth_sacrificed_requires_gross_income_when_target_given():
     response = client.post(
         "/api/pension-growth",

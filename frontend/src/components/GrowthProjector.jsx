@@ -164,7 +164,17 @@ export default function GrowthProjector() {
 
       setPlans((prev) => [
         ...prev,
-        { id: nextPlanId++, name, color, type: isIsa ? 'isa' : 'pension', records, breakdown, retirement, suggestions },
+        {
+          id: nextPlanId++,
+          name,
+          color,
+          type: isIsa ? 'isa' : 'pension', // 'isa' | 'pension' — drives leverage-line wording & the ISA/pension retirement split
+          planType, // 'sacrificed' | 'non_sacrificed' | 'isa' — the exact form type, for labels that only apply to one (e.g. "Salary sacrificed")
+          records,
+          breakdown,
+          retirement,
+          suggestions,
+        },
       ])
       setPlanName('') // clear the name field so the next plan needs a fresh one
     } catch (err) {

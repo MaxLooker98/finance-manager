@@ -26,7 +26,8 @@ class PlanContribution:
     self_contribution: float          # money that came from you
     employer_contribution: float      # money that came from your employer
     tax_paid: float                   # income tax you pay under this plan
-    tax_avoided: float                # tax you saved vs. doing nothing extra
+    tax_avoided: float                # tax + NI you saved vs. doing nothing extra
+    student_loan_saved: float         # student loan repayment you saved vs. doing nothing extra
     take_home_pay: float              # what you actually keep, this plan
     leverage_ratio: Optional[float]   # (self+employer) / take-home given up; None if not meaningful
 
@@ -71,6 +72,7 @@ def resolve_sacrificed_plan(
         employer_contribution=comparison.employer_pension_contribution,
         tax_paid=comparison.after.income_tax,
         tax_avoided=tax_avoided,
+        student_loan_saved=comparison.student_loan_saved,
         take_home_pay=comparison.after.take_home_pay,
         leverage_ratio=leverage_ratio,
     )
@@ -107,7 +109,8 @@ def resolve_non_sacrificed_plan(
         self_contribution=self_contribution,
         employer_contribution=baseline.employer_pension_contribution,
         tax_paid=baseline.income_tax,
-        tax_avoided=0.0,   # this IS the reference baseline
+        tax_avoided=0.0,          # this IS the reference baseline
+        student_loan_saved=0.0,   # ditto — nothing to compare against
         take_home_pay=take_home_pay,
         leverage_ratio=None,   # no baseline to compare itself against
     )
@@ -140,6 +143,7 @@ def resolve_isa_plan(
         employer_contribution=0.0,
         tax_paid=tax_paid,
         tax_avoided=0.0,
+        student_loan_saved=0.0,   # ISA contributions never touch payroll
         take_home_pay=isa_result.target_take_home,
         leverage_ratio=1.0,   # £1 in per £1 given up, no relief
     )
