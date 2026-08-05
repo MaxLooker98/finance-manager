@@ -64,3 +64,24 @@ def test_with_pension_below_qualifying_earnings_has_no_contribution():
     assert result.employee_pension_contribution == 0.0
     assert result.employer_pension_contribution == 0.0
 
+
+def test_employer_rate_override_changes_only_employer_contribution():
+    default = calculate_take_home_pay_with_pension(60_000)
+    custom = calculate_take_home_pay_with_pension(60_000, employer_rate=0.06)
+
+    assert custom.employer_pension_contribution == pytest.approx(60_000 * 0.06)
+    assert custom.employer_pension_contribution != pytest.approx(default.employer_pension_contribution)
+    # employee-side figures are untouched by the employer's rate
+    assert custom.employee_pension_contribution == pytest.approx(default.employee_pension_contribution)
+    assert custom.income_tax == pytest.approx(default.income_tax)
+    assert custom.national_insurance == pytest.approx(default.national_insurance)
+    assert custom.take_home_pay == pytest.approx(default.take_home_pay)
+
+
+def test_employer_rate_omitted_keeps_statutory_three_percent():
+    result = calculate_take_home_pay_with_pension(60_000, employer_rate=None)
+    from finance_manager.auto_enrolment import calculate_auto_enrolment
+
+    expected = calculate_auto_enrolment(60_000).employer_contribution
+    assert result.employer_pension_contribution == pytest.approx(expected)
+

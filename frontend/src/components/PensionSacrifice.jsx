@@ -1,20 +1,16 @@
 import { useState } from 'react'
-import { getPensionSacrifice, STUDENT_LOAN_PLANS, STUDENT_LOAN_PLAN_LABELS } from '../api.js'
-
-function formatCurrency(amount) {
-  return new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(amount)
-}
+import { getPensionSacrifice } from '../api.js'
+import { formatCurrency } from '../format.js'
+import { useSettings } from '../context/SettingsContext.jsx'
 
 export default function PensionSacrifice() {
   const [grossIncome, setGrossIncome] = useState('')
   const [targetTakeHome, setTargetTakeHome] = useState('')
-  const [hasStudentLoan, setHasStudentLoan] = useState(false)
-  const [studentLoanPlan, setStudentLoanPlan] = useState('plan_2')
-  const [hasCustomEmployerRate, setHasCustomEmployerRate] = useState(false)
-  const [employerRatePercent, setEmployerRatePercent] = useState('')
   const [result, setResult] = useState(null)
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(false)
+
+  const { studentLoanPlan, employerRate, employerRateError } = useSettings()
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -32,25 +28,14 @@ export default function PensionSacrifice() {
       setError('Please enter a valid, non-negative target take-home pay.')
       return
     }
-
-    let employerRate = null
-    if (hasCustomEmployerRate) {
-      const parsedEmployerPct = parseFloat(employerRatePercent)
-      if (Number.isNaN(parsedEmployerPct) || parsedEmployerPct <= 0) {
-        setError('Please enter a valid employer contribution percentage greater than 0.')
-        return
-      }
-      employerRate = parsedEmployerPct / 100
+    if (employerRateError) {
+      setError(`Employer contribution setting: ${employerRateError}`)
+      return
     }
 
     setLoading(true)
     try {
-      const data = await getPensionSacrifice(
-        parsedGross,
-        parsedTarget,
-        hasStudentLoan ? studentLoanPlan : null,
-        employerRate,
-      )
+      const data = await getPensionSacrifice(parsedGross, parsedTarget, studentLoanPlan, employerRate)
       setResult(data)
     } catch (err) {
       setError(err.message)
@@ -84,56 +69,6 @@ export default function PensionSacrifice() {
           onChange={(e) => setTargetTakeHome(e.target.value)}
           placeholder="e.g. 40000"
         />
-
-        <label className="checkbox-label">
-          <input
-            type="checkbox"
-            checked={hasStudentLoan}
-            onChange={(e) => setHasStudentLoan(e.target.checked)}
-          />
-          I have a student loan
-        </label>
-
-        {hasStudentLoan && (
-          <>
-            <label htmlFor="sacrifice-student-loan-plan">Repayment plan</label>
-            <select
-              id="sacrifice-student-loan-plan"
-              value={studentLoanPlan}
-              onChange={(e) => setStudentLoanPlan(e.target.value)}
-            >
-              {STUDENT_LOAN_PLANS.map((plan) => (
-                <option key={plan} value={plan}>
-                  {STUDENT_LOAN_PLAN_LABELS[plan]}
-                </option>
-              ))}
-            </select>
-          </>
-        )}
-
-        <label className="checkbox-label">
-          <input
-            type="checkbox"
-            checked={hasCustomEmployerRate}
-            onChange={(e) => setHasCustomEmployerRate(e.target.checked)}
-          />
-          My employer contributes more than 3%
-        </label>
-
-        {hasCustomEmployerRate && (
-          <>
-            <label htmlFor="employer-rate-percent">Employer contribution (% of your full salary)</label>
-            <input
-              id="employer-rate-percent"
-              type="number"
-              min="0"
-              step="0.5"
-              value={employerRatePercent}
-              onChange={(e) => setEmployerRatePercent(e.target.value)}
-              placeholder="e.g. 6"
-            />
-          </>
-        )}
 
         <button type="submit" disabled={loading}>
           {loading ? 'Calculating…' : 'Calculate sacrifice'}

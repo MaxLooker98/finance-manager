@@ -106,7 +106,9 @@ class TakeHomeWithPensionResult:
 
 
 def calculate_take_home_pay_with_pension(
-    gross_income: float, student_loan_plan: Optional[str] = None
+    gross_income: float,
+    student_loan_plan: Optional[str] = None,
+    employer_rate: Optional[float] = None,
 ) -> TakeHomeWithPensionResult:
     """Calculate take-home pay for the realistic default UK scenario: you're
     auto-enrolled into a workplace pension and haven't opted out or set up
@@ -122,8 +124,14 @@ def calculate_take_home_pay_with_pension(
     Student loan repayments (if student_loan_plan is given) are, like
     NI, calculated on the FULL gross income — the net-pay pension
     deduction doesn't reduce the earnings they're assessed on.
+
+    employer_rate (optional): if your employer actually contributes more
+    than the statutory 3%, pass their real rate (as a % of your full gross
+    salary, e.g. 0.06 for 6%) here — see calculate_auto_enrolment(). Only
+    changes employer_pension_contribution; your own tax/NI/take-home are
+    unaffected since they only ever depend on the employee contribution.
     """
-    auto_enrolment = calculate_auto_enrolment(gross_income)
+    auto_enrolment = calculate_auto_enrolment(gross_income, employer_rate=employer_rate)
 
     taxable_gross = gross_income - auto_enrolment.employee_contribution
     tax_result = calculate_income_tax(taxable_gross)

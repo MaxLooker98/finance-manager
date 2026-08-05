@@ -89,3 +89,64 @@ def calculate_pension_withdrawal_series(
     year" alongside the raw growing balance.
     """
     return [calculate_pension_withdrawal(pot, withdrawal_years) for pot in pension_pots]
+
+
+@dataclass
+class RetirementIncomeResult:
+    """A pot spent evenly over a fixed number of retirement years —
+    "how much could this become per year in retirement?" rather than
+    calculate_pension_withdrawal's one-off "what would I net if I took
+    it all out over N years?" framing. Same underlying tax model."""
+
+    final_pot: float
+    withdrawal_years: int
+    is_tax_free: bool
+    tax_free_lump_sum: float
+    total_tax: float
+    net_amount: float
+    annual_income: float
+    effective_withdrawal_tax_rate: float
+
+
+def estimate_retirement_income(
+    final_pot: float, withdrawal_years: int, is_isa: bool = False
+) -> RetirementIncomeResult:
+    """Annual income if final_pot were drawn down evenly over withdrawal_years.
+
+    is_isa=True skips all pension withdrawal tax (25% lump sum / marginal
+    rate on the rest) since ISA withdrawals are always 100% tax-free with
+    no Lump Sum Allowance cap — the whole pot becomes income, spread
+    evenly across the years.
+
+    withdrawal_years has no default here on purpose: the product-level
+    default (e.g. 20 years) belongs one level up, at the call site — this
+    function shouldn't silently reuse calculate_pension_withdrawal's own
+    default of 1 (which exists for a different reason: illustrating the
+    simplest, usually least tax-efficient, option).
+    """
+    if withdrawal_years < 1:
+        raise ValueError("withdrawal_years must be at least 1")
+
+    if is_isa:
+        return RetirementIncomeResult(
+            final_pot=final_pot,
+            withdrawal_years=withdrawal_years,
+            is_tax_free=True,
+            tax_free_lump_sum=0.0,
+            total_tax=0.0,
+            net_amount=final_pot,
+            annual_income=final_pot / withdrawal_years,
+            effective_withdrawal_tax_rate=0.0,
+        )
+
+    withdrawal = calculate_pension_withdrawal(final_pot, withdrawal_years)
+    return RetirementIncomeResult(
+        final_pot=final_pot,
+        withdrawal_years=withdrawal_years,
+        is_tax_free=False,
+        tax_free_lump_sum=withdrawal.tax_free_lump_sum,
+        total_tax=withdrawal.total_tax,
+        net_amount=withdrawal.net_amount,
+        annual_income=withdrawal.net_amount / withdrawal_years,
+        effective_withdrawal_tax_rate=withdrawal.effective_withdrawal_tax_rate,
+    )

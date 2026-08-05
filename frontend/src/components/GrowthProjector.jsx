@@ -10,19 +10,14 @@ import {
   Legend,
 } from 'recharts'
 import { getPensionGrowth } from '../api.js'
+import { formatCurrencyWhole } from '../format.js'
+import { useSettings } from '../context/SettingsContext.jsx'
+import PlanBreakdownCard from './PlanBreakdownCard.jsx'
 
 const LINE_COLORS = ['#2f6f4f', '#d97706', '#2563eb', '#dc2626', '#7c3aed', '#0891b2', '#be185d']
 
 // Suggested (editable) growth rates, just to give people a sane starting point
 const SUGGESTED_RATES = { cash_isa: 4, stocks_isa: 7 }
-
-function formatCurrency(amount) {
-  return new Intl.NumberFormat('en-GB', {
-    style: 'currency',
-    currency: 'GBP',
-    maximumFractionDigits: 0,
-  }).format(amount)
-}
 
 // Merges however many plans are added into one recharts-friendly array.
 // X-axis values are real calendar years, starting from this year.
@@ -49,16 +44,19 @@ function buildChartData(plans) {
 let nextPlanId = 1
 
 export default function GrowthProjector() {
+  const { studentLoanPlan, employerRate, employerRateError } = useSettings()
+
   // Form fields for the plan currently being configured (not yet added)
   const [planName, setPlanName] = useState('')
   const [startingBalance, setStartingBalance] = useState('')
   const [planType, setPlanType] = useState('sacrificed') // 'sacrificed' | 'non_sacrificed' | 'isa'
   const [grossIncome, setGrossIncome] = useState('')
-  const [contributionAmount, setContributionAmount] = useState('')
-  const [targetTakeHome, setTargetTakeHome] = useState('')
+  const [contributionAmount, setContributionAmount] = useState('') // non_sacrificed only: extra voluntary contribution
+  const [targetTakeHome, setTargetTakeHome] = useState('') // sacrificed & isa: desired take-home pay
   const [isaType, setIsaType] = useState('stocks_isa') // 'cash_isa' | 'stocks_isa', cosmetic only
   const [growthRatePct, setGrowthRatePct] = useState('')
   const [years, setYears] = useState('')
+  const [drawdownYears, setDrawdownYears] = useState('20')
 
   // Plans that have actually been added and are shown on the chart
   const [plans, setPlans] = useState([])
@@ -80,7 +78,9 @@ export default function GrowthProjector() {
     const parsedBalance = parseFloat(startingBalance) || 0
     const parsedRate = parseFloat(growthRatePct)
     const parsedYears = parseInt(years, 10)
+    const parsedDrawdownYears = parseInt(drawdownYears, 10)
     const isIsa = planType === 'isa'
+    const isSacrificed = planType === 'sacrificed'
 
     if (Number.isNaN(parsedRate)) {
       setError('Please enter a growth rate, e.g. 5')
@@ -90,15 +90,30 @@ export default function GrowthProjector() {
       setError('Please enter how many years to project (at least 1)')
       return
     }
+    if (Number.isNaN(parsedDrawdownYears) || parsedDrawdownYears < 1) {
+      setError('Please enter a drawdown period of at least 1 year')
+      return
+    }
+    if (employerRateError) {
+      setError(`Employer contribution setting: ${employerRateError}`)
+      return
+    }
 
     let requestParams = {
       startingBalance: parsedBalance,
       growthRatePct: parsedRate,
       years: parsedYears,
       planType,
+      studentLoanPlan,
+      employerRate,
+      drawdownYears: parsedDrawdownYears,
     }
 
-    if (isIsa) {
+    if (isIsa || isSacrificed) {
+      // Both plan types now work the same way: tell us your salary and
+      // your desired take-home pay, and we solve for the contribution
+      // (an ISA contribution, or — for "sacrificed" — the sacrifice
+      // amount, using the exact same solver as the Sacrifice Planner).
       const parsedGrossIncome = parseFloat(grossIncome)
       const parsedTarget = parseFloat(targetTakeHome)
       if (Number.isNaN(parsedGrossIncome) || parsedGrossIncome < 0) {
@@ -112,6 +127,8 @@ export default function GrowthProjector() {
       requestParams.grossIncome = parsedGrossIncome
       requestParams.targetTakeHome = parsedTarget
     } else {
+      // non_sacrificed: gross income (for the statutory baseline) + an
+      // optional extra voluntary contribution on top of it
       const parsedContribution = parseFloat(contributionAmount)
       if (Number.isNaN(parsedContribution) || parsedContribution < 0) {
         setError('Please enter a contribution amount, e.g. 5000')
@@ -119,14 +136,12 @@ export default function GrowthProjector() {
       }
       requestParams.contributionAmount = parsedContribution
 
-      if (planType === 'non_sacrificed') {
-        const parsedGrossIncome = parseFloat(grossIncome)
-        if (Number.isNaN(parsedGrossIncome) || parsedGrossIncome < 0) {
-          setError('Enter your gross salary so we can work out the statutory baseline.')
-          return
-        }
-        requestParams.grossIncome = parsedGrossIncome
+      const parsedGrossIncome = parseFloat(grossIncome)
+      if (Number.isNaN(parsedGrossIncome) || parsedGrossIncome < 0) {
+        setError('Enter your gross salary so we can work out the statutory baseline.')
+        return
       }
+      requestParams.grossIncome = parsedGrossIncome
     }
 
     // Auto-generate a name if the user didn't give one, and make sure it's
@@ -144,12 +159,12 @@ export default function GrowthProjector() {
     try {
       const contributions = { [name]: requestParams.contributionAmount || 0 }
       const data = await getPensionGrowth({ ...requestParams, contributions })
-      const records = data[name]
+      const { records, breakdown, retirement, suggestions } = data.plans[name]
       const color = LINE_COLORS[plans.length % LINE_COLORS.length]
 
       setPlans((prev) => [
         ...prev,
-        { id: nextPlanId++, name, color, type: isIsa ? 'isa' : 'pension', records },
+        { id: nextPlanId++, name, color, type: isIsa ? 'isa' : 'pension', records, breakdown, retirement, suggestions },
       ])
       setPlanName('') // clear the name field so the next plan needs a fresh one
     } catch (err) {
@@ -164,6 +179,8 @@ export default function GrowthProjector() {
   }
 
   const chartData = buildChartData(plans)
+  const hasIsaPlan = plans.some((p) => p.type === 'isa')
+  const hasPensionPlan = plans.some((p) => p.type === 'pension')
 
   return (
     <section className="card">
@@ -175,7 +192,7 @@ export default function GrowthProjector() {
       <form onSubmit={handleAddPlan}>
         <label htmlFor="plan-type">Plan type</label>
         <select id="plan-type" value={planType} onChange={(e) => setPlanType(e.target.value)}>
-          <option value="sacrificed">Sacrificed pension — contribution below is the full total</option>
+          <option value="sacrificed">Sacrificed pension — enter gross salary + target take-home, we solve the sacrifice</option>
           <option value="non_sacrificed">Non-Sacrificed pension — auto-add the statutory 8% baseline</option>
           <option value="isa">ISA — contribution worked out from a target take-home pay</option>
         </select>
@@ -200,12 +217,12 @@ export default function GrowthProjector() {
           placeholder="e.g. 20000"
         />
 
-        {planType === 'isa' ? (
+        {planType === 'isa' && (
           <>
             <label htmlFor="isa-type">ISA type</label>
             <select id="isa-type" value={isaType} onChange={(e) => handleIsaTypeChange(e.target.value)}>
               <option value="cash_isa">Cash ISA (lower risk, lower growth)</option>
-              <option value="stocks_isa">Stocks & Shares ISA / index fund (higher risk, higher growth)</option>
+              <option value="stocks_isa">Stocks &amp; Shares ISA / index fund (higher risk, higher growth)</option>
             </select>
 
             <label htmlFor="isa-gross-income">Gross annual salary (£)</label>
@@ -230,27 +247,49 @@ export default function GrowthProjector() {
               placeholder="e.g. 40000"
             />
           </>
-        ) : (
+        )}
+
+        {planType === 'sacrificed' && (
           <>
-            {planType === 'non_sacrificed' && (
-              <>
-                <label htmlFor="growth-gross-income">Gross annual salary (for the statutory baseline)</label>
-                <input
-                  id="growth-gross-income"
-                  type="number"
-                  min="0"
-                  step="100"
-                  value={grossIncome}
-                  onChange={(e) => setGrossIncome(e.target.value)}
-                  placeholder="e.g. 45000"
-                />
-              </>
-            )}
+            <label htmlFor="sacrifice-plan-gross-income">Gross annual salary (£)</label>
+            <input
+              id="sacrifice-plan-gross-income"
+              type="number"
+              min="0"
+              step="100"
+              value={grossIncome}
+              onChange={(e) => setGrossIncome(e.target.value)}
+              placeholder="e.g. 60000"
+            />
+
+            <label htmlFor="sacrifice-plan-target-take-home">Desired take-home pay (£)</label>
+            <input
+              id="sacrifice-plan-target-take-home"
+              type="number"
+              min="0"
+              step="100"
+              value={targetTakeHome}
+              onChange={(e) => setTargetTakeHome(e.target.value)}
+              placeholder="e.g. 40000"
+            />
+          </>
+        )}
+
+        {planType === 'non_sacrificed' && (
+          <>
+            <label htmlFor="growth-gross-income">Gross annual salary (for the statutory baseline)</label>
+            <input
+              id="growth-gross-income"
+              type="number"
+              min="0"
+              step="100"
+              value={grossIncome}
+              onChange={(e) => setGrossIncome(e.target.value)}
+              placeholder="e.g. 45000"
+            />
 
             <label htmlFor="contribution-amount">
-              {planType === 'non_sacrificed'
-                ? 'Extra voluntary contribution on top of the baseline (£, 0 for baseline only)'
-                : 'Annual contribution (£)'}
+              Extra voluntary contribution on top of the baseline (£, 0 for baseline only)
             </label>
             <input
               id="contribution-amount"
@@ -284,6 +323,16 @@ export default function GrowthProjector() {
           placeholder="e.g. 20"
         />
 
+        <label htmlFor="drawdown-years">Drawdown period in retirement (years)</label>
+        <input
+          id="drawdown-years"
+          type="number"
+          min="1"
+          value={drawdownYears}
+          onChange={(e) => setDrawdownYears(e.target.value)}
+          placeholder="e.g. 20"
+        />
+
         <button type="submit" disabled={loading}>
           {loading ? 'Adding…' : '+ Add Plan'}
         </button>
@@ -310,28 +359,13 @@ export default function GrowthProjector() {
             ))}
           </div>
 
-          <table className="results-table">
-            <tbody>
-              {plans.map((plan) => {
-                const finalGross = plan.records[plan.records.length - 1]?.end_balance ?? 0
-
-                return (
-                  <tr key={plan.id}>
-                    <td>{plan.name}</td>
-                    <td>Final: {formatCurrency(finalGross)}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-
           <div className="chart-wrapper">
             <ResponsiveContainer width="100%" height={340}>
               <LineChart data={chartData} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#eee" />
                 <XAxis dataKey="year" label={{ value: 'Year', position: 'insideBottom', offset: -5 }} />
-                <YAxis tickFormatter={(value) => formatCurrency(value)} width={90} />
-                <Tooltip formatter={(value) => formatCurrency(value)} />
+                <YAxis tickFormatter={(value) => formatCurrencyWhole(value)} width={90} />
+                <Tooltip formatter={(value) => formatCurrencyWhole(value)} />
                 <Legend />
                 {plans.map((plan) => (
                   <Line
@@ -346,6 +380,21 @@ export default function GrowthProjector() {
               </LineChart>
             </ResponsiveContainer>
           </div>
+
+          <div className="plan-breakdown-grid">
+            {plans.map((plan) => (
+              <PlanBreakdownCard key={plan.id} plan={plan} />
+            ))}
+          </div>
+
+          {hasIsaPlan && hasPensionPlan && (
+            <p className="cross-plan-tip">
+              You have both ISA and pension-type plans on this chart — consider drawing pension
+              income in years your other income is lower (to make use of your personal allowance
+              and lower tax bands), and topping up from your tax-free ISA in years you need more,
+              without pushing pension withdrawals into a higher tax band.
+            </p>
+          )}
         </>
       )}
     </section>

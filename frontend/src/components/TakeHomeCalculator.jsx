@@ -1,17 +1,16 @@
 import { useState } from 'react'
-import { getTakeHome, STUDENT_LOAN_PLANS, STUDENT_LOAN_PLAN_LABELS } from '../api.js'
-
-function formatCurrency(amount) {
-  return new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(amount)
-}
+import { getTakeHome } from '../api.js'
+import { formatCurrency } from '../format.js'
+import { useSettings } from '../context/SettingsContext.jsx'
 
 export default function TakeHomeCalculator() {
   const [grossIncome, setGrossIncome] = useState('')
-  const [hasStudentLoan, setHasStudentLoan] = useState(false)
-  const [studentLoanPlan, setStudentLoanPlan] = useState('plan_2')
   const [result, setResult] = useState(null)
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(false)
+
+  const { studentLoanPlan, employerRate } = useSettings()
+  const employerRatePercentLabel = employerRate ? `${(employerRate * 100).toFixed(1)}%` : '3%'
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -26,7 +25,7 @@ export default function TakeHomeCalculator() {
 
     setLoading(true)
     try {
-      const data = await getTakeHome(parsed, hasStudentLoan ? studentLoanPlan : null)
+      const data = await getTakeHome(parsed, studentLoanPlan, employerRate)
       setResult(data)
     } catch (err) {
       setError(err.message)
@@ -38,7 +37,9 @@ export default function TakeHomeCalculator() {
   return (
     <section className="card">
       <h2>Take-Home Pay Calculator</h2>
-      <p className="card-subtitle">Includes standard auto-enrolment pension (5% you, 3% employer).</p>
+      <p className="card-subtitle">
+        Includes standard auto-enrolment pension (5% you, {employerRatePercentLabel} employer).
+      </p>
       <form onSubmit={handleSubmit}>
         <label htmlFor="gross-income">Gross annual salary (£)</label>
         <input
@@ -50,32 +51,6 @@ export default function TakeHomeCalculator() {
           onChange={(e) => setGrossIncome(e.target.value)}
           placeholder="e.g. 45000"
         />
-
-        <label className="checkbox-label">
-          <input
-            type="checkbox"
-            checked={hasStudentLoan}
-            onChange={(e) => setHasStudentLoan(e.target.checked)}
-          />
-          I have a student loan
-        </label>
-
-        {hasStudentLoan && (
-          <>
-            <label htmlFor="student-loan-plan">Repayment plan</label>
-            <select
-              id="student-loan-plan"
-              value={studentLoanPlan}
-              onChange={(e) => setStudentLoanPlan(e.target.value)}
-            >
-              {STUDENT_LOAN_PLANS.map((plan) => (
-                <option key={plan} value={plan}>
-                  {STUDENT_LOAN_PLAN_LABELS[plan]}
-                </option>
-              ))}
-            </select>
-          </>
-        )}
 
         <button type="submit" disabled={loading}>
           {loading ? 'Calculating…' : 'Calculate'}
@@ -122,7 +97,7 @@ export default function TakeHomeCalculator() {
           </table>
 
           <p className="summary-line">
-            Plus your employer's 3% (free): {formatCurrency(result.employer_pension_contribution)}
+            Plus your employer's {employerRatePercentLabel} (free): {formatCurrency(result.employer_pension_contribution)}
             <br />
             Total going into your pension: <strong>{formatCurrency(result.total_pension_contribution)}</strong>
           </p>

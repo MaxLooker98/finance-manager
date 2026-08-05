@@ -175,3 +175,130 @@ header p {
 .card .plan-chip-remove:hover {
   color: #b3261e;
 }
+
+/* --- Global settings bar --------------------------------------------- */
+
+.settings-bar {
+  background: #f4f7f5;
+  border: 1px solid #e2ece6;
+}
+
+.settings-bar-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2rem;
+}
+
+.settings-bar-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 220px;
+}
+
+.settings-bar-field input,
+.settings-bar-field select {
+  padding: 0.5rem 0.6rem;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font-size: 1rem;
+  font-family: inherit;
+  background: white;
+}
+
+/* --- Per-plan breakdown ------------------------------------------------ */
+
+.plan-breakdown-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.plan-breakdown-card {
+  border: 1px solid #e0e0e0;
+  border-top: 3px solid var(--plan-color, #2f6f4f);
+  border-radius: 10px;
+  padding: 0.9rem 1rem 1.1rem;
+}
+
+.plan-breakdown-card h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.breakdown-table {
+  margin-top: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.leverage-line {
+  font-size: 0.85rem;
+  margin-top: 0.75rem;
+  line-height: 1.4;
+}
+
+.leverage-line-muted {
+  color: #777;
+}
+
+.retirement-line {
+  margin-top: 0.75rem;
+  padding-top: 0.6rem;
+  border-top: 1px dashed #ddd;
+  font-size: 0.85rem;
+}
+
+.retirement-line p {
+  margin: 0.2rem 0;
+}
+
+.retirement-detail {
+  color: #666;
+  font-size: 0.8rem;
+}
+
+.tax-free-badge {
+  display: inline-block;
+  background: #e6f4ea;
+  color: #1e7a3a;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  margin-bottom: 0.3rem;
+}
+
+.suggestions-list {
+  margin-top: 0.6rem;
+  padding-left: 1.1rem;
+  font-size: 0.78rem;
+  color: #555;
+  line-height: 1.4;
+}
+
+.suggestions-list li + li {
+  margin-top: 0.35rem;
+}
+
+.final-balance-note {
+  margin-top: 0.75rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid #eee;
+  font-size: 0.8rem;
+  color: #777;
+}
+
+.cross-plan-tip {
+  margin-top: 1.25rem;
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  background: #fff7e6;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
